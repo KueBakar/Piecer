@@ -1,9 +1,9 @@
 ﻿{
-    "versionCode":  10500,
-    "versionName":  "1.5.0",
-    "apkUrl":  "https://github.com/KueBakar/Piecer/releases/download/v1.5.0/PIECER-v1.5.0.apk",
-    "sha256":  "c5e6650a43318e960f3fdd8ce204ed942a9f198235e9e17cec3bdfc1a6288c83",
-    "sizeBytes":  3549928,
+    "versionCode":  10501,
+    "versionName":  "1.5.1",
+    "apkUrl":  "https://github.com/KueBakar/Piecer/releases/download/v1.5.1/PIECER-v1.5.1.apk",
+    "sha256":  "2d751a4317e33925d44d73da56ef42a8df9a31cd84e0519b60fd10d0f06999c4",
+    "sizeBytes":  3583176,
     "minSdk":  26,
-    "releaseNotes":  "### Ditambahkan \u0026 Diperbaiki\n- Ketik cepat jauh lebih pintar (angka lisan, banyak item sekaligus, belajar dari riwayat).\n- Catat transaksi dengan suara lewat pengenal suara bawaan sistem.\n- Animasi footer baru dengan indikator pil yang meluncur dan umpan haptic.\n- Menu Lainnya berbentuk grid kotak 2 kolom yang dikelompokkan rapi.\n- Layar Tentang baru dengan profil developer dan latar animasi.\n- Perbaikan pengingat agar tetap muncul meski aplikasi ditutup.\n- Perbaikan keandalan unduhan pembaruan aplikasi."
+    "releaseNotes":  "### Perbaikan\n- Menu Wrapped membuat app tertutup sendiri\n- Navigasi menu Lainnya diperiksa dan diamankan agar tidak menutup app"
 }

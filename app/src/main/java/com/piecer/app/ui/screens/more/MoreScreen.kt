@@ -60,30 +60,141 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.piecer.app.R
 import com.piecer.app.ui.components.PiecerCard
 import com.piecer.app.ui.components.PiecerCardVariant
+import com.piecer.app.ui.navigation.PiecerRoutes
 import com.piecer.app.ui.theme.LocalReduceMotion
 import com.piecer.app.ui.theme.PiecerTheme
 
-private data class MoreTileItem(
+enum class MoreOverlayType {
+    NONE
+}
+
+sealed interface MoreTileDestination {
+    data class Route(val route: String) : MoreTileDestination
+    data class Overlay(val type: MoreOverlayType) : MoreTileDestination {
+        fun isValid(): Boolean = type != MoreOverlayType.NONE
+    }
+}
+
+enum class MoreSection(@StringRes val titleRes: Int) {
+    FINANCE(R.string.more_section_finance),
+    TOOLS(R.string.more_section_tools),
+    APP(R.string.more_section_app)
+}
+
+data class MoreTileSpec(
+    val id: String,
+    val section: MoreSection,
     val icon: ImageVector,
     @StringRes val titleRes: Int,
     @StringRes val descRes: Int,
-    val onClick: () -> Unit
+    val destination: MoreTileDestination
 )
+
+object MoreTileCatalog {
+    val allTiles: List<MoreTileSpec> = listOf(
+        MoreTileSpec(
+            id = "wallets",
+            section = MoreSection.FINANCE,
+            icon = Icons.Rounded.AccountBalanceWallet,
+            titleRes = R.string.more_wallets_title,
+            descRes = R.string.more_wallets_desc,
+            destination = MoreTileDestination.Route(PiecerRoutes.WALLETS)
+        ),
+        MoreTileSpec(
+            id = "pieces",
+            section = MoreSection.FINANCE,
+            icon = Icons.Rounded.DonutLarge,
+            titleRes = R.string.more_pieces_title,
+            descRes = R.string.more_pieces_desc,
+            destination = MoreTileDestination.Route(PiecerRoutes.PIECES)
+        ),
+        MoreTileSpec(
+            id = "budgets",
+            section = MoreSection.FINANCE,
+            icon = Icons.Rounded.PieChart,
+            titleRes = R.string.more_budgets_title,
+            descRes = R.string.more_budgets_desc,
+            destination = MoreTileDestination.Route(PiecerRoutes.BUDGETS)
+        ),
+        MoreTileSpec(
+            id = "goals",
+            section = MoreSection.FINANCE,
+            icon = Icons.Rounded.Savings,
+            titleRes = R.string.more_goals_title,
+            descRes = R.string.more_goals_desc,
+            destination = MoreTileDestination.Route(PiecerRoutes.GOALS)
+        ),
+        MoreTileSpec(
+            id = "debts",
+            section = MoreSection.FINANCE,
+            icon = Icons.Rounded.Handshake,
+            titleRes = R.string.more_debts_title,
+            descRes = R.string.more_debts_desc,
+            destination = MoreTileDestination.Route(PiecerRoutes.DEBTS)
+        ),
+        MoreTileSpec(
+            id = "net_worth",
+            section = MoreSection.FINANCE,
+            icon = Icons.Rounded.AccountBalance,
+            titleRes = R.string.more_networth_title,
+            descRes = R.string.more_networth_desc,
+            destination = MoreTileDestination.Route(PiecerRoutes.NET_WORTH)
+        ),
+        MoreTileSpec(
+            id = "recurring",
+            section = MoreSection.TOOLS,
+            icon = Icons.Rounded.Repeat,
+            titleRes = R.string.more_recurring_title,
+            descRes = R.string.more_recurring_desc,
+            destination = MoreTileDestination.Route(PiecerRoutes.RECURRING)
+        ),
+        MoreTileSpec(
+            id = "split_bill",
+            section = MoreSection.TOOLS,
+            icon = Icons.Rounded.Groups,
+            titleRes = R.string.more_split_title,
+            descRes = R.string.more_split_desc,
+            destination = MoreTileDestination.Route(PiecerRoutes.SPLIT_BILL)
+        ),
+        MoreTileSpec(
+            id = "wrapped",
+            section = MoreSection.TOOLS,
+            icon = Icons.Rounded.AutoAwesome,
+            titleRes = R.string.wrapped_title,
+            descRes = R.string.wrapped_more_desc,
+            destination = MoreTileDestination.Route(PiecerRoutes.WRAPPED)
+        ),
+        MoreTileSpec(
+            id = "categories",
+            section = MoreSection.TOOLS,
+            icon = Icons.Rounded.Category,
+            titleRes = R.string.more_categories_title,
+            descRes = R.string.more_categories_desc,
+            destination = MoreTileDestination.Route(PiecerRoutes.CATEGORIES)
+        ),
+        MoreTileSpec(
+            id = "settings",
+            section = MoreSection.APP,
+            icon = Icons.Rounded.Settings,
+            titleRes = R.string.more_settings_title,
+            descRes = R.string.more_settings_desc,
+            destination = MoreTileDestination.Route(PiecerRoutes.SETTINGS)
+        ),
+        MoreTileSpec(
+            id = "about",
+            section = MoreSection.APP,
+            icon = Icons.Rounded.Info,
+            titleRes = R.string.more_about_title,
+            descRes = R.string.more_about_desc,
+            destination = MoreTileDestination.Route(PiecerRoutes.ABOUT)
+        )
+    )
+}
 
 @Composable
 fun MoreScreen(
-    onOpenPieces: () -> Unit,
-    onOpenWallets: () -> Unit,
-    onOpenCategories: () -> Unit,
-    onOpenBudgets: () -> Unit,
-    onOpenGoals: () -> Unit,
-    onOpenDebts: () -> Unit,
-    onOpenSplitBill: () -> Unit,
-    onOpenNetWorth: () -> Unit,
-    onOpenRecurring: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenAbout: () -> Unit = {},
-    onOpenWrapped: () -> Unit = {},
+    onNavigateRoute: (String) -> Unit,
+    onOpenOverlay: (MoreOverlayType) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val spacing = PiecerTheme.spacing
@@ -96,103 +207,23 @@ fun MoreScreen(
         hasAnimated = true
     }
 
-    val financeItems = remember(
-        onOpenWallets,
-        onOpenPieces,
-        onOpenBudgets,
-        onOpenGoals,
-        onOpenDebts,
-        onOpenNetWorth
-    ) {
-        listOf(
-            MoreTileItem(
-                icon = Icons.Rounded.AccountBalanceWallet,
-                titleRes = R.string.more_wallets_title,
-                descRes = R.string.more_wallets_desc,
-                onClick = onOpenWallets
-            ),
-            MoreTileItem(
-                icon = Icons.Rounded.DonutLarge,
-                titleRes = R.string.more_pieces_title,
-                descRes = R.string.more_pieces_desc,
-                onClick = onOpenPieces
-            ),
-            MoreTileItem(
-                icon = Icons.Rounded.PieChart,
-                titleRes = R.string.more_budgets_title,
-                descRes = R.string.more_budgets_desc,
-                onClick = onOpenBudgets
-            ),
-            MoreTileItem(
-                icon = Icons.Rounded.Savings,
-                titleRes = R.string.more_goals_title,
-                descRes = R.string.more_goals_desc,
-                onClick = onOpenGoals
-            ),
-            MoreTileItem(
-                icon = Icons.Rounded.Handshake,
-                titleRes = R.string.more_debts_title,
-                descRes = R.string.more_debts_desc,
-                onClick = onOpenDebts
-            ),
-            MoreTileItem(
-                icon = Icons.Rounded.AccountBalance,
-                titleRes = R.string.more_networth_title,
-                descRes = R.string.more_networth_desc,
-                onClick = onOpenNetWorth
-            )
-        )
+    val financeItems = remember {
+        MoreTileCatalog.allTiles.filter { it.section == MoreSection.FINANCE }
+    }
+    val toolsItems = remember {
+        MoreTileCatalog.allTiles.filter { it.section == MoreSection.TOOLS }
+    }
+    val appItems = remember {
+        MoreTileCatalog.allTiles.filter { it.section == MoreSection.APP }
     }
 
-    val toolsItems = remember(
-        onOpenRecurring,
-        onOpenSplitBill,
-        onOpenWrapped,
-        onOpenCategories
-    ) {
-        listOf(
-            MoreTileItem(
-                icon = Icons.Rounded.Repeat,
-                titleRes = R.string.more_recurring_title,
-                descRes = R.string.more_recurring_desc,
-                onClick = onOpenRecurring
-            ),
-            MoreTileItem(
-                icon = Icons.Rounded.Groups,
-                titleRes = R.string.more_split_title,
-                descRes = R.string.more_split_desc,
-                onClick = onOpenSplitBill
-            ),
-            MoreTileItem(
-                icon = Icons.Rounded.AutoAwesome,
-                titleRes = R.string.wrapped_title,
-                descRes = R.string.wrapped_more_desc,
-                onClick = onOpenWrapped
-            ),
-            MoreTileItem(
-                icon = Icons.Rounded.Category,
-                titleRes = R.string.more_categories_title,
-                descRes = R.string.more_categories_desc,
-                onClick = onOpenCategories
-            )
-        )
-    }
-
-    val appItems = remember(onOpenSettings, onOpenAbout) {
-        listOf(
-            MoreTileItem(
-                icon = Icons.Rounded.Settings,
-                titleRes = R.string.more_settings_title,
-                descRes = R.string.more_settings_desc,
-                onClick = onOpenSettings
-            ),
-            MoreTileItem(
-                icon = Icons.Rounded.Info,
-                titleRes = R.string.more_about_title,
-                descRes = R.string.more_about_desc,
-                onClick = onOpenAbout
-            )
-        )
+    val onTileClick: (MoreTileSpec) -> Unit = remember(onNavigateRoute, onOpenOverlay) {
+        { tile ->
+            when (val dest = tile.destination) {
+                is MoreTileDestination.Route -> onNavigateRoute(dest.route)
+                is MoreTileDestination.Overlay -> onOpenOverlay(dest.type)
+            }
+        }
     }
 
     LazyVerticalGrid(
@@ -214,37 +245,41 @@ fun MoreScreen(
         }
 
         moreSection(
-            titleRes = R.string.more_section_finance,
+            titleRes = MoreSection.FINANCE.titleRes,
             items = financeItems,
             indexOffset = 0,
             shouldAnimateEntrance = shouldAnimateEntrance,
-            reduceMotion = reduceMotion
+            reduceMotion = reduceMotion,
+            onTileClick = onTileClick
         )
 
         moreSection(
-            titleRes = R.string.more_section_tools,
+            titleRes = MoreSection.TOOLS.titleRes,
             items = toolsItems,
             indexOffset = financeItems.size,
             shouldAnimateEntrance = shouldAnimateEntrance,
-            reduceMotion = reduceMotion
+            reduceMotion = reduceMotion,
+            onTileClick = onTileClick
         )
 
         moreSection(
-            titleRes = R.string.more_section_app,
+            titleRes = MoreSection.APP.titleRes,
             items = appItems,
             indexOffset = financeItems.size + toolsItems.size,
             shouldAnimateEntrance = shouldAnimateEntrance,
-            reduceMotion = reduceMotion
+            reduceMotion = reduceMotion,
+            onTileClick = onTileClick
         )
     }
 }
 
 private fun LazyGridScope.moreSection(
     @StringRes titleRes: Int,
-    items: List<MoreTileItem>,
+    items: List<MoreTileSpec>,
     indexOffset: Int,
     shouldAnimateEntrance: Boolean,
-    reduceMotion: Boolean
+    reduceMotion: Boolean,
+    onTileClick: (MoreTileSpec) -> Unit
 ) {
     item(span = { GridItemSpan(2) }) {
         val spacing = PiecerTheme.spacing
@@ -258,23 +293,25 @@ private fun LazyGridScope.moreSection(
 
     itemsIndexed(
         items = items,
-        key = { _, item -> item.titleRes }
+        key = { _, item -> item.id }
     ) { localIndex, item ->
         MoreGridTile(
             item = item,
             staggerIndex = indexOffset + localIndex,
             shouldAnimateEntrance = shouldAnimateEntrance,
-            reduceMotion = reduceMotion
+            reduceMotion = reduceMotion,
+            onClick = { onTileClick(item) }
         )
     }
 }
 
 @Composable
 private fun MoreGridTile(
-    item: MoreTileItem,
+    item: MoreTileSpec,
     staggerIndex: Int,
     shouldAnimateEntrance: Boolean,
-    reduceMotion: Boolean
+    reduceMotion: Boolean,
+    onClick: () -> Unit
 ) {
     val spacing = PiecerTheme.spacing
     val colors = PiecerTheme.colors
@@ -320,7 +357,7 @@ private fun MoreGridTile(
         interactionSource = interactionSource,
         onClick = {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            item.onClick()
+            onClick()
         }
     ) {
         Column(

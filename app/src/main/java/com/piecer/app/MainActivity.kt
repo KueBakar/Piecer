@@ -45,6 +45,7 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavOptionsBuilder
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -53,8 +54,10 @@ import com.piecer.app.data.local.entity.TransactionType
 import com.piecer.app.data.preferences.ThemeMode
 import com.piecer.app.ui.components.SplashAnimation
 import com.piecer.app.ui.navigation.PiecerBottomBar
+import com.piecer.app.ui.navigation.PiecerDestinations
 import com.piecer.app.ui.navigation.PiecerRoutes
 import com.piecer.app.ui.navigation.PiecerTab
+import com.piecer.app.ui.navigation.safeNavigate
 import com.piecer.app.ui.screens.addtransaction.AddTransactionScreen
 import com.piecer.app.ui.screens.addtransaction.AddTransactionViewModel
 import com.piecer.app.ui.screens.budgets.BudgetsScreen
@@ -527,47 +530,51 @@ fun PiecerApp(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val registeredRoutes = remember {
+        PiecerDestinations.registeredRoutes(BuildConfig.CRASH_DIAGNOSTICS_ENABLED)
+    }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val routeUnavailableMessage = stringResource(id = R.string.nav_route_unavailable)
+
+    val safeNavigateRoute: (String, (NavOptionsBuilder.() -> Unit)?) -> Unit = { route, builder ->
+        navController.safeNavigate(
+            route = route,
+            onUnavailable = {
+                scope.launch {
+                    snackbarHostState.showSnackbar(routeUnavailableMessage)
+                }
+            },
+            builder = builder
+        )
+    }
+
     LaunchedEffect(currentRoute) {
         if (currentRoute != null) {
             BreadcrumbLog.record("NAV", "route=$currentRoute", syncWrite = true)
         }
     }
     LaunchedEffect(openCrashReportRequest) {
-        if (BuildConfig.CRASH_DIAGNOSTICS_ENABLED && openCrashReportRequest) {
+        if (PiecerRoutes.CRASH_REPORT in registeredRoutes && openCrashReportRequest) {
             onCrashReportRequestHandled()
-            navController.navigate(PiecerRoutes.CRASH_REPORT) {
+            safeNavigateRoute(PiecerRoutes.CRASH_REPORT) {
                 launchSingleTop = true
             }
         }
     }
     LaunchedEffect(pendingStartRoute) {
-        if (pendingStartRoute == PiecerRoutes.ADD_TRANSACTION) {
+        val route = pendingStartRoute ?: return@LaunchedEffect
+        if (route == PiecerRoutes.ADD_TRANSACTION) {
             addTransactionViewModel.startNew()
             pendingQuickType?.let { addTransactionViewModel.onTypeChange(it) }
-            onPendingLaunchHandled()
-            navController.navigate(PiecerRoutes.ADD_TRANSACTION) {
-                launchSingleTop = true
-            }
+        }
+        onPendingLaunchHandled()
+        safeNavigateRoute(route) {
+            launchSingleTop = true
         }
     }
-    val isFullScreen = currentRoute == PiecerRoutes.ADD_TRANSACTION ||
-        currentRoute == PiecerRoutes.WALLETS ||
-        currentRoute == PiecerRoutes.BUDGETS ||
-        currentRoute == PiecerRoutes.GOALS ||
-        currentRoute == PiecerRoutes.PIECES ||
-        currentRoute == PiecerRoutes.RECURRING ||
-        currentRoute == PiecerRoutes.CATEGORIES ||
-        currentRoute == PiecerRoutes.DEBTS ||
-        currentRoute == PiecerRoutes.SPLIT_BILL ||
-        currentRoute == PiecerRoutes.NET_WORTH ||
-        currentRoute == PiecerRoutes.SETTINGS ||
-        currentRoute == PiecerRoutes.REMINDER_STATUS ||
-        currentRoute == PiecerRoutes.ABOUT ||
-        currentRoute == PiecerRoutes.CRASH_REPORT ||
-        currentRoute == PiecerRoutes.WRAPPED
+    val isFullScreen = currentRoute in PiecerDestinations.fullScreenRoutes
 
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
     val savedMessage = stringResource(id = R.string.tx_saved_snackbar)
     val deletedMessage = stringResource(id = R.string.tx_deleted_snackbar)
     val walletSavedMessage = stringResource(id = R.string.wallets_saved_snackbar)
@@ -579,7 +586,7 @@ fun PiecerApp(
     val goalTopUpMessage = stringResource(id = R.string.goals_topup_snackbar)
 
     val navigateToTab: (PiecerTab) -> Unit = { tab ->
-        navController.navigate(tab.route) {
+        safeNavigateRoute(tab.route) {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
             }
@@ -590,12 +597,12 @@ fun PiecerApp(
 
     val openAddTransaction: () -> Unit = {
         addTransactionViewModel.startNew()
-        navController.navigate(PiecerRoutes.ADD_TRANSACTION)
+        safeNavigateRoute(PiecerRoutes.ADD_TRANSACTION, null)
     }
 
     val openEditTransaction: (Long) -> Unit = { id ->
         addTransactionViewModel.startEdit(id)
-        navController.navigate(PiecerRoutes.ADD_TRANSACTION)
+        safeNavigateRoute(PiecerRoutes.ADD_TRANSACTION, null)
     }
 
     val reduceMotion = LocalReduceMotion.current
@@ -686,9 +693,9 @@ fun PiecerApp(
                     viewModel = homeViewModel,
                     onSeeAllTransactions = { navigateToTab(PiecerTab.Transactions) },
                     onEditTransaction = openEditTransaction,
-                    onOpenBudgets = { navController.navigate(PiecerRoutes.BUDGETS) },
-                    onOpenPieces = { navController.navigate(PiecerRoutes.PIECES) },
-                    onOpenWrapped = { navController.navigate(PiecerRoutes.WRAPPED) },
+                    onOpenBudgets = { safeNavigateRoute(PiecerRoutes.BUDGETS, null) },
+                    onOpenPieces = { safeNavigateRoute(PiecerRoutes.PIECES, null) },
+                    onOpenWrapped = { safeNavigateRoute(PiecerRoutes.WRAPPED, null) },
                     availableUpdateVersion = availableUpdateVersion,
                     onOpenUpdateDialog = onOpenUpdateDialog
                 )
@@ -715,18 +722,13 @@ fun PiecerApp(
             }
             composable(PiecerTab.More.route) {
                 MoreScreen(
-                    onOpenPieces = { navController.navigate(PiecerRoutes.PIECES) },
-                    onOpenWallets = { navController.navigate(PiecerRoutes.WALLETS) },
-                    onOpenCategories = { navController.navigate(PiecerRoutes.CATEGORIES) },
-                    onOpenBudgets = { navController.navigate(PiecerRoutes.BUDGETS) },
-                    onOpenGoals = { navController.navigate(PiecerRoutes.GOALS) },
-                    onOpenDebts = { navController.navigate(PiecerRoutes.DEBTS) },
-                    onOpenSplitBill = { navController.navigate(PiecerRoutes.SPLIT_BILL) },
-                    onOpenNetWorth = { navController.navigate(PiecerRoutes.NET_WORTH) },
-                    onOpenRecurring = { navController.navigate(PiecerRoutes.RECURRING) },
-                    onOpenSettings = { navController.navigate(PiecerRoutes.SETTINGS) },
-                    onOpenAbout = { navController.navigate(PiecerRoutes.ABOUT) { launchSingleTop = true } },
-                    onOpenWrapped = { navController.navigate(PiecerRoutes.WRAPPED) }
+                    onNavigateRoute = { route ->
+                        safeNavigateRoute(route) {
+                            if (route == PiecerRoutes.ABOUT) {
+                                launchSingleTop = true
+                            }
+                        }
+                    }
                 )
             }
             composable(PiecerRoutes.CATEGORIES) {
@@ -771,7 +773,7 @@ fun PiecerApp(
                     onBack = { navController.popBackStack() },
                     onTransferClick = {
                         addTransactionViewModel.startNew(TransactionType.TRANSFER)
-                        navController.navigate(PiecerRoutes.ADD_TRANSACTION)
+                        safeNavigateRoute(PiecerRoutes.ADD_TRANSACTION, null)
                     },
                     onWalletSaved = {
                         scope.launch { snackbarHostState.showSnackbar(walletSavedMessage) }
@@ -814,18 +816,18 @@ fun PiecerApp(
                     onBack = { navController.popBackStack() },
                     onPinConfigured = onPinConfigured,
                     onOpenReminderStatus = {
-                        navController.navigate(PiecerRoutes.REMINDER_STATUS) {
+                        safeNavigateRoute(PiecerRoutes.REMINDER_STATUS) {
                             launchSingleTop = true
                         }
                     },
                     onOpenAbout = {
-                        navController.navigate(PiecerRoutes.ABOUT) {
+                        safeNavigateRoute(PiecerRoutes.ABOUT) {
                             launchSingleTop = true
                         }
                     },
                     onOpenCrashReport = {
-                        if (BuildConfig.CRASH_DIAGNOSTICS_ENABLED) {
-                            navController.navigate(PiecerRoutes.CRASH_REPORT) {
+                        if (PiecerRoutes.CRASH_REPORT in registeredRoutes) {
+                            safeNavigateRoute(PiecerRoutes.CRASH_REPORT) {
                                 launchSingleTop = true
                             }
                         }
@@ -848,15 +850,15 @@ fun PiecerApp(
                     onBack = { navController.popBackStack() }
                 )
             }
-            if (BuildConfig.CRASH_DIAGNOSTICS_ENABLED) {
+            composable(PiecerRoutes.WRAPPED) {
+                WrappedScreen(
+                    viewModel = wrappedViewModel,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+            if (PiecerRoutes.CRASH_REPORT in registeredRoutes) {
                 composable(PiecerRoutes.CRASH_REPORT) {
                     CrashReportScreen(
-                        onBack = { navController.popBackStack() }
-                    )
-                }
-                composable(PiecerRoutes.WRAPPED) {
-                    WrappedScreen(
-                        viewModel = wrappedViewModel,
                         onBack = { navController.popBackStack() }
                     )
                 }

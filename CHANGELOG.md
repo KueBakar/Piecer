@@ -2,6 +2,12 @@
 
 Semua perubahan penting pada proyek PIECER dicatat di berkas ini.
 
+## [1.5.1] - 2026-11-29
+
+### Perbaikan
+- Menu Wrapped membuat app tertutup sendiri
+- Navigasi menu Lainnya diperiksa dan diamankan agar tidak menutup app
+
 ## [1.5.0] - 2026-11-28
 
 ### Ditambahkan & Diperbaiki
