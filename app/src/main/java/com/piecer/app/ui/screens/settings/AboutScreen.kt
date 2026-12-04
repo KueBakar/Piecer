@@ -224,42 +224,57 @@ fun AboutScreen(
     }
 
     val headerMinHeight = (LocalConfiguration.current.screenHeightDp * 0.40f).dp.coerceAtLeast(260.dp)
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val fadeThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = colorScheme.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(id = R.string.about_title),
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(id = R.string.action_back)
+            Column {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(id = R.string.about_title),
+                            style = MaterialTheme.typography.titleLarge
                         )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Ink,
-                    titleContentColor = White,
-                    navigationIconContentColor = White
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(id = R.string.action_back)
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Ink,
+                        scrolledContainerColor = Ink,
+                        titleContentColor = White,
+                        navigationIconContentColor = White
+                    )
                 )
-            )
+                com.piecer.app.ui.components.ScrollHeaderDivider(
+                    progressProvider = { com.piecer.app.ui.components.lazyListTopProgress(listState, fadeThresholdPx) },
+                    color = White.copy(alpha = 0.14f)
+                )
+            }
         }
     ) { innerPadding ->
-        LazyColumn(
+        com.piecer.app.ui.components.ScrollEdgeFade(
+            listState = listState,
+            topFadeHeight = 0.dp,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(bottom = spacing.xl),
-            verticalArrangement = Arrangement.spacedBy(spacing.lg)
+                .padding(innerPadding)
         ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = spacing.xxl),
+                verticalArrangement = Arrangement.spacedBy(spacing.lg)
+            ) {
             item {
                 AboutHeaderSection(
                     minHeight = headerMinHeight,
@@ -395,6 +410,7 @@ fun AboutScreen(
                     }
                 }
             }
+        }
         }
     }
 }

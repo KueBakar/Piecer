@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -79,6 +80,8 @@ fun BudgetsScreen(
     val colors = PiecerTheme.colors
     val colorScheme = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val listState = rememberLazyListState()
+    val fadeThresholdPx = com.piecer.app.ui.components.rememberFadeThresholdPx()
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -101,36 +104,42 @@ fun BudgetsScreen(
         modifier = modifier,
         containerColor = colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(id = R.string.budgets_title),
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(id = R.string.action_back)
+            Column {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(id = R.string.budgets_title),
+                            style = MaterialTheme.typography.titleLarge
                         )
-                    }
-                },
-                actions = {
-                    PiecerIconButton(
-                        icon = Icons.Rounded.Add,
-                        contentDescription = stringResource(id = R.string.budgets_add),
-                        onClick = viewModel::openAddForm,
-                        variant = PiecerButtonVariant.Primary,
-                        enabled = uiState.availableCategoriesForAdd.isNotEmpty(),
-                        modifier = Modifier.padding(end = spacing.sm)
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(id = R.string.action_back)
+                            )
+                        }
+                    },
+                    actions = {
+                        PiecerIconButton(
+                            icon = Icons.Rounded.Add,
+                            contentDescription = stringResource(id = R.string.budgets_add),
+                            onClick = viewModel::openAddForm,
+                            variant = PiecerButtonVariant.Primary,
+                            enabled = uiState.availableCategoriesForAdd.isNotEmpty(),
+                            modifier = Modifier.padding(end = spacing.sm)
+                        )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = colorScheme.background,
+                        scrolledContainerColor = colorScheme.background,
+                        titleContentColor = colorScheme.onBackground
                     )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = colorScheme.background,
-                    titleContentColor = colorScheme.onBackground
                 )
-            )
+                com.piecer.app.ui.components.ScrollHeaderDivider(
+                    progressProvider = { com.piecer.app.ui.components.lazyListTopProgress(listState, fadeThresholdPx) }
+                )
+            }
         }
     ) { innerPadding ->
         if (uiState.items.isEmpty()) {
@@ -155,25 +164,33 @@ fun BudgetsScreen(
                 )
             }
         } else {
-            LazyColumn(
+            com.piecer.app.ui.components.ScrollEdgeFade(
+                listState = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
-                contentPadding = PaddingValues(
-                    horizontal = spacing.screenPadding,
-                    vertical = spacing.md
-                ),
-                verticalArrangement = Arrangement.spacedBy(spacing.md)
+                    .padding(innerPadding)
             ) {
-                items(
-                    items = uiState.items,
-                    key = { it.budget.id }
-                ) { item ->
-                    BudgetItemCard(
-                        item = item,
-                        onEdit = { viewModel.openEditForm(item) },
-                        onDelete = { viewModel.requestDelete(item) }
-                    )
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = spacing.screenPadding,
+                        end = spacing.screenPadding,
+                        top = spacing.md,
+                        bottom = spacing.xxl
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(spacing.md)
+                ) {
+                    items(
+                        items = uiState.items,
+                        key = { it.budget.id }
+                    ) { item ->
+                        BudgetItemCard(
+                            item = item,
+                            onEdit = { viewModel.openEditForm(item) },
+                            onDelete = { viewModel.requestDelete(item) }
+                        )
+                    }
                 }
             }
         }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -175,43 +176,59 @@ fun SettingsScreen(
         }
     }
 
+    val listState = rememberLazyListState()
+    val fadeThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }
+
     Scaffold(
         modifier = modifier,
         containerColor = colorScheme.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(id = R.string.settings_title),
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(id = R.string.action_back)
+            Column {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(id = R.string.settings_title),
+                            style = MaterialTheme.typography.titleLarge
                         )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = colorScheme.background,
-                    titleContentColor = colorScheme.onBackground
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(id = R.string.action_back)
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = colorScheme.background,
+                        scrolledContainerColor = colorScheme.background,
+                        titleContentColor = colorScheme.onBackground
+                    )
                 )
-            )
+                com.piecer.app.ui.components.ScrollHeaderDivider(
+                    progressProvider = { com.piecer.app.ui.components.lazyListTopProgress(listState, fadeThresholdPx) }
+                )
+            }
         }
     ) { innerPadding ->
-        LazyColumn(
+        com.piecer.app.ui.components.ScrollEdgeFade(
+            listState = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(
-                horizontal = spacing.screenPadding,
-                vertical = spacing.md
-            ),
-            verticalArrangement = Arrangement.spacedBy(spacing.md)
+                .padding(innerPadding)
         ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = spacing.screenPadding,
+                    end = spacing.screenPadding,
+                    top = spacing.md,
+                    bottom = spacing.xxl
+                ),
+                verticalArrangement = Arrangement.spacedBy(spacing.md)
+            ) {
             item {
                 SectionHeader(text = stringResource(id = R.string.settings_section_appearance))
             }
@@ -594,6 +611,7 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
         }
     }
 

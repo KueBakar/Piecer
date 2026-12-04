@@ -95,53 +95,68 @@ fun DebtsScreen(
     val paidMsg = stringResource(id = R.string.debts_paid_snackbar)
     val deletedMsg = stringResource(id = R.string.debts_deleted_snackbar)
     val shareChooserTitle = stringResource(id = R.string.debts_share_title)
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val fadeThresholdPx = com.piecer.app.ui.components.rememberFadeThresholdPx()
 
     Scaffold(
         modifier = modifier,
         containerColor = colorScheme.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(id = R.string.debts_title),
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(id = R.string.action_back)
+            Column {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(id = R.string.debts_title),
+                            style = MaterialTheme.typography.titleLarge
                         )
-                    }
-                },
-                actions = {
-                    PiecerIconButton(
-                        icon = Icons.Rounded.Add,
-                        contentDescription = stringResource(id = R.string.debts_add),
-                        onClick = viewModel::openAddForm,
-                        variant = PiecerButtonVariant.Primary,
-                        modifier = Modifier.padding(end = spacing.sm)
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(id = R.string.action_back)
+                            )
+                        }
+                    },
+                    actions = {
+                        PiecerIconButton(
+                            icon = Icons.Rounded.Add,
+                            contentDescription = stringResource(id = R.string.debts_add),
+                            onClick = viewModel::openAddForm,
+                            variant = PiecerButtonVariant.Primary,
+                            modifier = Modifier.padding(end = spacing.sm)
+                        )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = colorScheme.background,
+                        scrolledContainerColor = colorScheme.background,
+                        titleContentColor = colorScheme.onBackground
                     )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = colorScheme.background,
-                    titleContentColor = colorScheme.onBackground
                 )
-            )
+                com.piecer.app.ui.components.ScrollHeaderDivider(
+                    progressProvider = { com.piecer.app.ui.components.lazyListTopProgress(listState, fadeThresholdPx) }
+                )
+            }
         }
     ) { innerPadding ->
-        LazyColumn(
+        com.piecer.app.ui.components.ScrollEdgeFade(
+            listState = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(
-                horizontal = spacing.screenPadding,
-                vertical = spacing.md
-            ),
-            verticalArrangement = Arrangement.spacedBy(spacing.md)
+                .padding(innerPadding)
         ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = spacing.screenPadding,
+                    end = spacing.screenPadding,
+                    top = spacing.md,
+                    bottom = spacing.xxl
+                ),
+                verticalArrangement = Arrangement.spacedBy(spacing.md)
+            ) {
             item {
                 PiecerCard(
                     modifier = Modifier.fillMaxWidth(),
@@ -243,6 +258,7 @@ fun DebtsScreen(
                     )
                 }
             }
+        }
         }
     }
 

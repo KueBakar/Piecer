@@ -165,6 +165,7 @@ fun CategoriesScreen(
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = colorScheme.background,
+                    scrolledContainerColor = colorScheme.background,
                     titleContentColor = colorScheme.onBackground
                 )
             )
@@ -201,14 +202,22 @@ fun CategoriesScreen(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        horizontal = spacing.screenPadding,
-                        vertical = spacing.md
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(spacing.sm)
+                val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                com.piecer.app.ui.components.ScrollEdgeFade(
+                    listState = listState,
+                    modifier = Modifier.fillMaxSize()
                 ) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = spacing.screenPadding,
+                            end = spacing.screenPadding,
+                            top = spacing.md,
+                            bottom = spacing.xxl
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(spacing.sm)
+                    ) {
                     items(uiState.activeItems, key = { it.category.id }) { item ->
                         CategoryRowCard(
                             item = item,
@@ -252,6 +261,7 @@ fun CategoriesScreen(
                             )
                         }
                     }
+                }
                 }
             }
         }

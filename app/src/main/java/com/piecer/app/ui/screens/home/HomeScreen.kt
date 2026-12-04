@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Visibility
@@ -49,6 +51,7 @@ import com.piecer.app.ui.components.PiecerCard
 import com.piecer.app.ui.components.PiecerCardVariant
 import com.piecer.app.ui.components.PiecerIconButton
 import com.piecer.app.ui.components.ProgressBarPiece
+import com.piecer.app.ui.components.ScrollEdgeFade
 import com.piecer.app.ui.components.TransactionRowItem
 import com.piecer.app.ui.components.formatRupiah
 import com.piecer.app.ui.screens.pieces.PiecesSegmentedDonut
@@ -66,6 +69,7 @@ fun HomeScreen(
     onOpenWrapped: () -> Unit = {},
     availableUpdateVersion: String? = null,
     onOpenUpdateDialog: () -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -73,14 +77,21 @@ fun HomeScreen(
     val colors = PiecerTheme.colors
     val colorScheme = MaterialTheme.colorScheme
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            horizontal = spacing.screenPadding,
-            vertical = spacing.md
-        ),
-        verticalArrangement = Arrangement.spacedBy(spacing.lg)
+    ScrollEdgeFade(
+        listState = listState,
+        modifier = modifier.fillMaxSize()
     ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = spacing.screenPadding,
+                end = spacing.screenPadding,
+                top = spacing.md,
+                bottom = spacing.xxl
+            ),
+            verticalArrangement = Arrangement.spacedBy(spacing.lg)
+        ) {
         if (!availableUpdateVersion.isNullOrBlank()) {
             item {
                 androidx.compose.material3.Surface(
@@ -475,6 +486,7 @@ fun HomeScreen(
                 )
             }
         }
+    }
     }
 }
 

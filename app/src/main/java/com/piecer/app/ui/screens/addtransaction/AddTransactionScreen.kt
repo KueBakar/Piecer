@@ -189,38 +189,47 @@ fun AddTransactionScreen(
         TransactionType.TRANSFER -> AmountTone.Neutral
     }
 
+    val formScrollState = rememberScrollState()
+    val fadeThresholdPx = com.piecer.app.ui.components.rememberFadeThresholdPx()
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = colorScheme.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(
-                            id = if (uiState.editingId != null) {
-                                R.string.tx_edit_title
-                            } else {
-                                R.string.tx_add_title
-                            }
-                        ),
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onClose) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = stringResource(id = R.string.tx_close)
+            Column {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(
+                                id = if (uiState.editingId != null) {
+                                    R.string.tx_edit_title
+                                } else {
+                                    R.string.tx_add_title
+                                }
+                            ),
+                            style = MaterialTheme.typography.titleLarge
                         )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = colorScheme.background,
-                    titleContentColor = colorScheme.onBackground,
-                    navigationIconContentColor = colorScheme.onBackground
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onClose) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(id = R.string.tx_close)
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = colorScheme.background,
+                        scrolledContainerColor = colorScheme.background,
+                        titleContentColor = colorScheme.onBackground,
+                        navigationIconContentColor = colorScheme.onBackground
+                    )
                 )
-            )
+                com.piecer.app.ui.components.ScrollHeaderDivider(
+                    progressProvider = { com.piecer.app.ui.components.scrollStateTopProgress(formScrollState, fadeThresholdPx) }
+                )
+            }
         }
     ) { innerPadding ->
         Column(
@@ -229,12 +238,16 @@ fun AddTransactionScreen(
                 .padding(innerPadding)
                 .navigationBarsPadding()
         ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = spacing.screenPadding)
+            com.piecer.app.ui.components.ScrollEdgeFade(
+                scrollState = formScrollState,
+                modifier = Modifier.weight(1f)
             ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(formScrollState)
+                        .padding(horizontal = spacing.screenPadding)
+                ) {
                 if (uiState.editingId == null) {
                     OutlinedTextField(
                         value = uiState.quickEntryText,
@@ -562,6 +575,7 @@ fun AddTransactionScreen(
                 }
 
                 Spacer(modifier = Modifier.height(spacing.md))
+                }
             }
 
             CustomAmountKeypad(

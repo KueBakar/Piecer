@@ -21,8 +21,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
@@ -195,6 +197,7 @@ object MoreTileCatalog {
 fun MoreScreen(
     onNavigateRoute: (String) -> Unit,
     onOpenOverlay: (MoreOverlayType) -> Unit = {},
+    gridState: LazyGridState = rememberLazyGridState(),
     modifier: Modifier = Modifier
 ) {
     val spacing = PiecerTheme.spacing
@@ -226,16 +229,23 @@ fun MoreScreen(
         }
     }
 
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            horizontal = spacing.screenPadding,
-            vertical = spacing.md
-        ),
-        horizontalArrangement = Arrangement.spacedBy(spacing.md),
-        verticalArrangement = Arrangement.spacedBy(spacing.md)
+    com.piecer.app.ui.components.ScrollEdgeFade(
+        gridState = gridState,
+        modifier = modifier.fillMaxSize()
     ) {
+        LazyVerticalGrid(
+            state = gridState,
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = spacing.screenPadding,
+                end = spacing.screenPadding,
+                top = spacing.md,
+                bottom = spacing.xxl
+            ),
+            horizontalArrangement = Arrangement.spacedBy(spacing.md),
+            verticalArrangement = Arrangement.spacedBy(spacing.md)
+        ) {
         item(span = { GridItemSpan(2) }) {
             Text(
                 text = stringResource(id = R.string.nav_more),
@@ -270,6 +280,7 @@ fun MoreScreen(
             reduceMotion = reduceMotion,
             onTileClick = onTileClick
         )
+        }
     }
 }
 

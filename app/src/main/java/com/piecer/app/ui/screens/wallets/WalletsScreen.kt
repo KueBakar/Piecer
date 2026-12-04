@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -105,52 +106,67 @@ fun WalletsScreen(
     val spacing = PiecerTheme.spacing
     val colors = PiecerTheme.colors
     val colorScheme = MaterialTheme.colorScheme
+    val listState = rememberLazyListState()
+    val fadeThresholdPx = com.piecer.app.ui.components.rememberFadeThresholdPx()
 
     Scaffold(
         modifier = modifier,
         containerColor = colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(id = R.string.wallets_title),
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(id = R.string.action_back)
+            Column {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(id = R.string.wallets_title),
+                            style = MaterialTheme.typography.titleLarge
                         )
-                    }
-                },
-                actions = {
-                    PiecerIconButton(
-                        icon = Icons.Rounded.Add,
-                        contentDescription = stringResource(id = R.string.wallets_add),
-                        onClick = viewModel::openAddForm,
-                        variant = PiecerButtonVariant.Primary,
-                        modifier = Modifier.padding(end = spacing.sm)
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(id = R.string.action_back)
+                            )
+                        }
+                    },
+                    actions = {
+                        PiecerIconButton(
+                            icon = Icons.Rounded.Add,
+                            contentDescription = stringResource(id = R.string.wallets_add),
+                            onClick = viewModel::openAddForm,
+                            variant = PiecerButtonVariant.Primary,
+                            modifier = Modifier.padding(end = spacing.sm)
+                        )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = colorScheme.background,
+                        scrolledContainerColor = colorScheme.background,
+                        titleContentColor = colorScheme.onBackground
                     )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = colorScheme.background,
-                    titleContentColor = colorScheme.onBackground
                 )
-            )
+                com.piecer.app.ui.components.ScrollHeaderDivider(
+                    progressProvider = { com.piecer.app.ui.components.lazyListTopProgress(listState, fadeThresholdPx) }
+                )
+            }
         }
     ) { innerPadding ->
-        LazyColumn(
+        com.piecer.app.ui.components.ScrollEdgeFade(
+            listState = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(
-                horizontal = spacing.screenPadding,
-                vertical = spacing.md
-            ),
-            verticalArrangement = Arrangement.spacedBy(spacing.md)
+                .padding(innerPadding)
         ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = spacing.screenPadding,
+                    end = spacing.screenPadding,
+                    top = spacing.md,
+                    bottom = spacing.xxl
+                ),
+                verticalArrangement = Arrangement.spacedBy(spacing.md)
+            ) {
             item {
                 PiecerCard(
                     modifier = Modifier.fillMaxWidth(),
@@ -198,6 +214,7 @@ fun WalletsScreen(
                     onDelete = { viewModel.requestDelete(wallet) }
                 )
             }
+        }
         }
     }
 

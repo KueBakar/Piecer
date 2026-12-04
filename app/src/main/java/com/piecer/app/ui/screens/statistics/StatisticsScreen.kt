@@ -21,8 +21,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
@@ -80,6 +82,7 @@ import kotlin.math.hypot
 fun StatisticsScreen(
     viewModel: StatisticsViewModel,
     onCategoryClick: (categoryId: Long, categoryName: String) -> Unit,
+    listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -96,14 +99,21 @@ fun StatisticsScreen(
         colors.mutedText.copy(alpha = 0.45f)
     )
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            horizontal = spacing.screenPadding,
-            vertical = spacing.md
-        ),
-        verticalArrangement = Arrangement.spacedBy(spacing.lg)
+    com.piecer.app.ui.components.ScrollEdgeFade(
+        listState = listState,
+        modifier = modifier.fillMaxSize()
     ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = spacing.screenPadding,
+                end = spacing.screenPadding,
+                top = spacing.md,
+                bottom = spacing.xxl
+            ),
+            verticalArrangement = Arrangement.spacedBy(spacing.lg)
+        ) {
         item {
             Text(
                 text = stringResource(id = R.string.nav_statistics),
@@ -450,6 +460,7 @@ fun StatisticsScreen(
                 }
             }
         }
+    }
     }
 }
 

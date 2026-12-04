@@ -81,53 +81,68 @@ fun RecurringScreen(
     val spacing = PiecerTheme.spacing
     val colors = PiecerTheme.colors
     val colorScheme = MaterialTheme.colorScheme
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val fadeThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(id = R.string.recurring_title),
-                        style = MaterialTheme.typography.titleLarge
+            Column {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(id = R.string.recurring_title),
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(id = R.string.action_back)
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = viewModel::openAddForm) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = stringResource(id = R.string.recurring_add)
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = colorScheme.background,
+                        scrolledContainerColor = colorScheme.background,
+                        titleContentColor = colorScheme.onBackground,
+                        navigationIconContentColor = colorScheme.onBackground,
+                        actionIconContentColor = colorScheme.onBackground
                     )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(id = R.string.action_back)
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = viewModel::openAddForm) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = stringResource(id = R.string.recurring_add)
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = colorScheme.background,
-                    titleContentColor = colorScheme.onBackground,
-                    navigationIconContentColor = colorScheme.onBackground,
-                    actionIconContentColor = colorScheme.onBackground
                 )
-            )
+                com.piecer.app.ui.components.ScrollHeaderDivider(
+                    progressProvider = { com.piecer.app.ui.components.lazyListTopProgress(listState, fadeThresholdPx) }
+                )
+            }
         }
     ) { innerPadding ->
-        LazyColumn(
+        com.piecer.app.ui.components.ScrollEdgeFade(
+            listState = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(
-                horizontal = spacing.screenPadding,
-                vertical = spacing.md
-            ),
-            verticalArrangement = Arrangement.spacedBy(spacing.md)
+                .padding(innerPadding)
         ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = spacing.screenPadding,
+                    end = spacing.screenPadding,
+                    top = spacing.md,
+                    bottom = spacing.xxl
+                ),
+                verticalArrangement = Arrangement.spacedBy(spacing.md)
+            ) {
             if (uiState.suggestions.isNotEmpty()) {
                 items(uiState.suggestions) { suggestion ->
                     PiecerCard(
@@ -256,6 +271,7 @@ fun RecurringScreen(
                     }
                 }
             }
+        }
         }
     }
 

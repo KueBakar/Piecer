@@ -19,8 +19,11 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -40,7 +43,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,7 +57,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.piecer.app.data.local.entity.TransactionType
 import com.piecer.app.data.preferences.ThemeMode
+import com.piecer.app.ui.components.ScrollHeaderDivider
 import com.piecer.app.ui.components.SplashAnimation
+import com.piecer.app.ui.components.lazyGridTopProgress
+import com.piecer.app.ui.components.lazyListTopProgress
 import com.piecer.app.ui.navigation.PiecerBottomBar
 import com.piecer.app.ui.navigation.PiecerDestinations
 import com.piecer.app.ui.navigation.PiecerRoutes
@@ -607,31 +615,65 @@ fun PiecerApp(
 
     val reduceMotion = LocalReduceMotion.current
     val tabOrder = remember { PiecerTab.entries.map { it.route } }
+    val homeListState = rememberLazyListState()
+    val transactionsListState = rememberLazyListState()
+    val statisticsListState = rememberLazyListState()
+    val moreGridState = rememberLazyGridState()
+    val fadeThresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
+
+    val navigateToTabWithScroll: (PiecerTab) -> Unit = { tab ->
+        if (currentRoute == tab.route) {
+            scope.launch {
+                when (tab) {
+                    PiecerTab.Home -> if (reduceMotion) homeListState.scrollToItem(0) else homeListState.animateScrollToItem(0)
+                    PiecerTab.Transactions -> if (reduceMotion) transactionsListState.scrollToItem(0) else transactionsListState.animateScrollToItem(0)
+                    PiecerTab.Statistics -> if (reduceMotion) statisticsListState.scrollToItem(0) else statisticsListState.animateScrollToItem(0)
+                    PiecerTab.More -> if (reduceMotion) moreGridState.scrollToItem(0) else moreGridState.animateScrollToItem(0)
+                }
+            }
+        } else {
+            navigateToTab(tab)
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             if (!isFullScreen) {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = stringResource(id = R.string.app_name),
-                            style = MaterialTheme.typography.titleLarge
+                Column {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                text = stringResource(id = R.string.app_name),
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.background,
+                            scrolledContainerColor = MaterialTheme.colorScheme.background,
+                            titleContentColor = MaterialTheme.colorScheme.onBackground
                         )
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                        titleContentColor = MaterialTheme.colorScheme.onBackground
                     )
-                )
+                    ScrollHeaderDivider(
+                        progressProvider = {
+                            when (currentRoute) {
+                                PiecerTab.Home.route -> lazyListTopProgress(homeListState, fadeThresholdPx)
+                                PiecerTab.Transactions.route -> lazyListTopProgress(transactionsListState, fadeThresholdPx)
+                                PiecerTab.Statistics.route -> lazyListTopProgress(statisticsListState, fadeThresholdPx)
+                                PiecerTab.More.route -> lazyGridTopProgress(moreGridState, fadeThresholdPx)
+                                else -> 0f
+                            }
+                        }
+                    )
+                }
             }
         },
         bottomBar = {
             if (!isFullScreen) {
                 PiecerBottomBar(
                     currentRoute = currentRoute,
-                    onTabSelected = navigateToTab,
+                    onTabSelected = navigateToTabWithScroll,
                     onAddClick = openAddTransaction
                 )
             }
@@ -697,7 +739,8 @@ fun PiecerApp(
                     onOpenPieces = { safeNavigateRoute(PiecerRoutes.PIECES, null) },
                     onOpenWrapped = { safeNavigateRoute(PiecerRoutes.WRAPPED, null) },
                     availableUpdateVersion = availableUpdateVersion,
-                    onOpenUpdateDialog = onOpenUpdateDialog
+                    onOpenUpdateDialog = onOpenUpdateDialog,
+                    listState = homeListState
                 )
             }
             composable(PiecerTab.Transactions.route) {
@@ -708,7 +751,8 @@ fun PiecerApp(
                         scope.launch {
                             snackbarHostState.showSnackbar(deletedMessage)
                         }
-                    }
+                    },
+                    listState = transactionsListState
                 )
             }
             composable(PiecerTab.Statistics.route) {
@@ -717,7 +761,8 @@ fun PiecerApp(
                     onCategoryClick = { categoryId, categoryName ->
                         transactionsViewModel.filterByCategory(categoryId, categoryName)
                         navigateToTab(PiecerTab.Transactions)
-                    }
+                    },
+                    listState = statisticsListState
                 )
             }
             composable(PiecerTab.More.route) {
@@ -728,7 +773,8 @@ fun PiecerApp(
                                 launchSingleTop = true
                             }
                         }
-                    }
+                    },
+                    gridState = moreGridState
                 )
             }
             composable(PiecerRoutes.CATEGORIES) {

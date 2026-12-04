@@ -193,18 +193,25 @@ fun CrashReportScreen(
                 shape = MaterialTheme.shapes.large,
                 color = colorScheme.surface
             ) {
-                SelectionContainer {
-                    Text(
-                        text = fullText,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = FontFamily.Monospace
-                        ),
-                        color = colorScheme.onSurface,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(spacing.md)
-                    )
+                val logScrollState = rememberScrollState()
+                com.piecer.app.ui.components.ScrollEdgeFade(
+                    scrollState = logScrollState,
+                    edgeColor = colorScheme.surface,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    SelectionContainer {
+                        Text(
+                            text = fullText,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = FontFamily.Monospace
+                            ),
+                            color = colorScheme.onSurface,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(logScrollState)
+                                .padding(spacing.md)
+                        )
+                    }
                 }
             }
 

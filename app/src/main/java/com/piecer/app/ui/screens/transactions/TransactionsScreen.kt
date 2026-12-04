@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.outlined.Delete
@@ -53,6 +55,7 @@ fun TransactionsScreen(
     viewModel: TransactionsViewModel,
     onEditTransaction: (Long) -> Unit,
     onTransactionDeleted: () -> Unit,
+    listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -158,11 +161,16 @@ fun TransactionsScreen(
                 )
             }
         } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(spacing.sm),
-                contentPadding = PaddingValues(bottom = spacing.xl)
+            com.piecer.app.ui.components.ScrollEdgeFade(
+                listState = listState,
+                modifier = Modifier.weight(1f)
             ) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                    contentPadding = PaddingValues(top = spacing.xs, bottom = spacing.xxl)
+                ) {
                 uiState.groups.forEach { group ->
                     item(key = "header_${group.dayStartMillis}") {
                         Text(
@@ -215,6 +223,7 @@ fun TransactionsScreen(
                     }
                 }
             }
+        }
         }
     }
 
