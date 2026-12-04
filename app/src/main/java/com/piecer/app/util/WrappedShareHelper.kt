@@ -87,13 +87,17 @@ object WrappedShareHelper {
             val piePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = COLOR_WHITE
             }
-            val pieRect = RectF(WIDTH / 2f - 140f, HEIGHT / 2f - 280f, WIDTH / 2f + 140f, HEIGHT / 2f)
-            canvas.drawArc(pieRect, -60f, 300f, true, piePaint)
+            val r = 130f
+            val cx = WIDTH / 2f - 0.07f * r
+            val cy = HEIGHT / 2f - 140f + 0.07f * r
+            val mainRect = RectF(cx - r, cy - r, cx + r, cy + r)
+            canvas.drawArc(mainRect, 0f, 270f, true, piePaint)
 
-            val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = COLOR_MINT
-            }
-            canvas.drawArc(pieRect, 250f, 40f, true, accentPaint)
+            val sliceR = 0.94f * r
+            val sx = cx + 0.20f * r
+            val sy = cy - 0.20f * r
+            val sliceRect = RectF(sx - sliceR, sy - sliceR, sx + sliceR, sy + sliceR)
+            canvas.drawArc(sliceRect, -90f, 90f, true, piePaint)
         }
 
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

@@ -33,8 +33,8 @@ android {
         applicationId = "com.piecer.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 10501
-        versionName = "1.5.1"
+        versionCode = 10505
+        versionName = "1.5.5"
     }
 
     signingConfigs {

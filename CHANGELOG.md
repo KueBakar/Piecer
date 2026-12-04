@@ -4,16 +4,14 @@ Semua perubahan penting pada proyek PIECER dicatat di berkas ini.
 
 ## [1.5.5] - 2026-12-4
 
-> Perbaikan
+### Perbaikan
 - Donut Chart: Pembaruan celah kosong, persentase largest remainder 100%, palet tema, info detail di tengah saat diketuk, dan animasi 600ms.
 - Tanggal & Tren: Perbaikan siklus bulanan, label sumbu X anti-tabrakan, penamaan bahasa Indonesia, hari masa depan kosong, serta ketuk batang untuk detail nominal.
 - Ikon Adaptif: Logo diperkecil ke 78% agar masuk zona aman 66dp pada ikon foreground, round, dan monochrome.
 
-> Memperbagus
+### Memperbagus
 - ScrollEdgeFade: Penambahan efek gradien pinggir gulir dan divider header dinamis, integrasi ke berbagai layar.
 - Wrapped Rekap: Penambahan fitur kepribadian finansial, rekap tahunan, kebijakan banner, kartu story interaktif, render & berbagi gambar.
-
-
 
 ## [1.5.1] - 2026-11-29
 
