@@ -1,6 +1,7 @@
 package com.piecer.app.ui.screens.home
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,13 +24,21 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.piecer.app.R
@@ -394,6 +403,7 @@ fun HomeScreen(
                 } else {
                     WeeklyExpenseBarChart(
                         points = uiState.weeklyExpenses,
+                        isAmountHidden = uiState.isBalanceHidden,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -471,23 +481,57 @@ fun HomeScreen(
 @Composable
 private fun WeeklyExpenseBarChart(
     points: List<DailyExpensePoint>,
+    isAmountHidden: Boolean,
     modifier: Modifier = Modifier
 ) {
     val spacing = PiecerTheme.spacing
     val colors = PiecerTheme.colors
     val colorScheme = MaterialTheme.colorScheme
     val maxExpense = points.maxOfOrNull { it.totalExpense }?.coerceAtLeast(1L) ?: 1L
+    val textMeasurer = rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.labelSmall
+
+    var selectedIndex by remember(points) { mutableStateOf<Int?>(null) }
 
     val barColorDefault = colorScheme.surfaceVariant
     val barColorToday = colors.coral
 
     Column(modifier = modifier) {
+        val selectedPoint = selectedIndex?.let { points.getOrNull(it) }
+        if (selectedPoint != null) {
+            val amountText = if (isAmountHidden) {
+                stringResource(id = R.string.amount_hidden)
+            } else {
+                formatRupiah(selectedPoint.totalExpense)
+            }
+            Text(
+                text = stringResource(
+                    id = R.string.stats_bar_selected_format,
+                    selectedPoint.tooltipLabel.ifEmpty { selectedPoint.dayShortLabel },
+                    amountText
+                ),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.onCardLight,
+                modifier = Modifier.padding(bottom = spacing.sm)
+            )
+        }
+
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(120.dp)
+                .height(144.dp)
+                .pointerInput(points) {
+                    detectTapGestures { offset ->
+                        if (points.isEmpty()) return@detectTapGestures
+                        val slotWidth = size.width.toFloat() / points.size
+                        val idx = (offset.x / slotWidth).toInt().coerceIn(0, points.lastIndex)
+                        selectedIndex = if (selectedIndex == idx) null else idx
+                    }
+                }
         ) {
             val count = points.size.coerceAtLeast(1)
+            val labelAreaHeight = 22.dp.toPx()
+            val chartHeight = (size.height - labelAreaHeight).coerceAtLeast(1f)
             val slotWidth = size.width / count
             val barWidth = (slotWidth * 0.45f).coerceAtMost(28.dp.toPx())
             val minBarHeight = 6.dp.toPx()
@@ -499,31 +543,42 @@ private fun WeeklyExpenseBarChart(
                 } else {
                     point.totalExpense.toFloat() / maxExpense.toFloat()
                 }
-                val barHeight = (size.height * ratio).coerceAtLeast(
+                val barHeight = (chartHeight * ratio).coerceAtLeast(
                     if (point.totalExpense > 0L) minBarHeight else 4.dp.toPx()
                 )
                 val left = index * slotWidth + (slotWidth - barWidth) / 2f
-                val top = size.height - barHeight
+                val top = chartHeight - barHeight
+                val isSelected = selectedIndex == index
+                val barColor = when {
+                    point.isToday || isSelected -> barColorToday
+                    point.totalExpense > 0L -> colors.coral.copy(alpha = 0.65f)
+                    else -> barColorDefault
+                }
 
                 drawRoundRect(
-                    color = if (point.isToday) barColorToday else barColorDefault,
+                    color = barColor,
                     topLeft = Offset(left, top),
                     size = Size(barWidth, barHeight),
                     cornerRadius = cornerRadius
                 )
-            }
-        }
 
-        Spacer(modifier = Modifier.height(spacing.sm))
-
-        Row(modifier = Modifier.fillMaxWidth()) {
-            points.forEach { point ->
-                Text(
+                val isHighlighted = point.isToday || isSelected
+                val measured = textMeasurer.measure(
                     text = point.dayShortLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (point.isToday) colors.onCardLight else colors.mutedText,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f)
+                    style = labelStyle.copy(
+                        color = if (isHighlighted) colors.onCardLight else colors.mutedText,
+                        fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Normal
+                    ),
+                    softWrap = false,
+                    overflow = TextOverflow.Visible,
+                    maxLines = 1
+                )
+                val centerX = index * slotWidth + slotWidth / 2f
+                val textX = (centerX - measured.size.width / 2f)
+                    .coerceIn(0f, (size.width - measured.size.width).coerceAtLeast(0f))
+                drawText(
+                    textLayoutResult = measured,
+                    topLeft = Offset(textX, chartHeight + 6.dp.toPx())
                 )
             }
         }

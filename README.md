@@ -61,7 +61,8 @@ Prasyarat: JDK 21, Android SDK (API 34), dan `ANDROID_HOME` terkonfigurasi.
    ./release.ps1
    ```
 5. Skrip akan menjalankan unit test, membangun `assembleRelease`, menyalin APK ke `dist/PIECER-v<versi>.apk`, mencetak ukuran dan SHA-256, serta memperbarui `docs/update.json`.
-6. Unggah `dist/PIECER-v<versi>.apk` ke GitHub Releases dengan tag `v<versi>`, lalu commit dan push `docs/update.json` dan `CHANGELOG.md` agar GitHub Pages menyajikan metadata terbaru.
+6. Jalankan seluruh uji asap pada APK release asli sesuai [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
+7. Unggah `dist/PIECER-v<versi>.apk` ke GitHub Releases dengan tag `v<versi>`, lalu commit dan push `docs/update.json` dan `CHANGELOG.md` agar GitHub Pages menyajikan metadata terbaru.
 
 ## Lisensi
 

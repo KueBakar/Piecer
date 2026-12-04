@@ -5,11 +5,8 @@ import com.piecer.app.data.local.entity.TransactionEntity
 import com.piecer.app.data.local.entity.TransactionType
 import java.time.DayOfWeek
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
-import java.util.Locale
 
 enum class StatsPeriodType {
     WEEK,
@@ -41,16 +38,14 @@ data class CategoryExpenseSlice(
 
 data class TrendPoint(
     val label: String,
-    val totalExpense: Long
+    val totalExpense: Long,
+    val tooltipLabel: String = "",
+    val isToday: Boolean = false,
+    val isFuture: Boolean = false,
+    val dayOfMonth: Int = 0
 )
 
 object StatisticsCalculator {
-
-    private val indoLocale = Locale("in", "ID")
-    private val dayMonthFormatter = DateTimeFormatter.ofPattern("d MMM", indoLocale)
-    private val monthYearFormatter = DateTimeFormatter.ofPattern("MMM yyyy", indoLocale)
-    private val shortDayFormatter = DateTimeFormatter.ofPattern("EE", indoLocale)
-    private val shortMonthFormatter = DateTimeFormatter.ofPattern("MMM", indoLocale)
 
     fun computePeriodRange(
         periodType: StatsPeriodType,
@@ -68,7 +63,7 @@ object StatisticsCalculator {
                 val endOfWeek = startOfWeek.plusDays(6)
                 val startMillis = startOfWeek.atStartOfDay(zoneId).toInstant().toEpochMilli()
                 val endMillis = endOfWeek.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli() - 1L
-                val label = "${startOfWeek.format(dayMonthFormatter)} - ${endOfWeek.format(dayMonthFormatter)}"
+                val label = "${DateBuckets.formatDayMonth(startOfWeek)} - ${DateBuckets.formatDayMonth(endOfWeek)}"
                 PeriodRange(startMillis, endMillis, label)
             }
             StatsPeriodType.MONTH -> {
@@ -182,58 +177,40 @@ object StatisticsCalculator {
         zoneId: ZoneId = ZoneId.systemDefault(),
         nowMillis: Long = System.currentTimeMillis()
     ): List<TrendPoint> {
-        val cutoff = DateUtils.endOfTodayMillis(nowMillis, zoneId)
         val startDate = Instant.ofEpochMilli(startMillis).atZone(zoneId).toLocalDate()
+        val endDate = Instant.ofEpochMilli(endMillis).atZone(zoneId).toLocalDate()
 
-        return when (periodType) {
-            StatsPeriodType.WEEK -> {
-                val totalsByDate = HashMap<LocalDate, Long>()
-                for (tx in transactions) {
-                    if (tx.type == TransactionType.EXPENSE && tx.date <= cutoff && tx.date in startMillis..endMillis) {
-                        val d = Instant.ofEpochMilli(tx.date).atZone(zoneId).toLocalDate()
-                        totalsByDate[d] = (totalsByDate[d] ?: 0L) + tx.amount
-                    }
-                }
-                (0..6).map { offset ->
-                    val d = startDate.plusDays(offset.toLong())
-                    TrendPoint(
-                        label = d.format(shortDayFormatter).replace(".", "").take(3),
-                        totalExpense = totalsByDate[d] ?: 0L
-                    )
-                }
-            }
-            StatsPeriodType.MONTH -> {
-                val totalsByDay = HashMap<Int, Long>()
-                for (tx in transactions) {
-                    if (tx.type == TransactionType.EXPENSE && tx.date <= cutoff && tx.date in startMillis..endMillis) {
-                        val d = Instant.ofEpochMilli(tx.date).atZone(zoneId).toLocalDate()
-                        totalsByDay[d.dayOfMonth] = (totalsByDay[d.dayOfMonth] ?: 0L) + tx.amount
-                    }
-                }
-                val daysInMonth = startDate.lengthOfMonth()
-                (1..daysInMonth).map { day ->
-                    TrendPoint(
-                        label = day.toString(),
-                        totalExpense = totalsByDay[day] ?: 0L
-                    )
-                }
-            }
-            StatsPeriodType.YEAR -> {
-                val totalsByMonth = HashMap<Int, Long>()
-                for (tx in transactions) {
-                    if (tx.type == TransactionType.EXPENSE && tx.date <= cutoff && tx.date in startMillis..endMillis) {
-                        val d = Instant.ofEpochMilli(tx.date).atZone(zoneId).toLocalDate()
-                        totalsByMonth[d.monthValue] = (totalsByMonth[d.monthValue] ?: 0L) + tx.amount
-                    }
-                }
-                (1..12).map { month ->
-                    val monthDate = startDate.withMonth(month)
-                    TrendPoint(
-                        label = monthDate.format(shortMonthFormatter).replace(".", "").take(3),
-                        totalExpense = totalsByMonth[month] ?: 0L
-                    )
-                }
-            }
+        val buckets = when (periodType) {
+            StatsPeriodType.WEEK -> DateBuckets.weekBuckets(
+                transactions = transactions,
+                weekStartDate = startDate,
+                nowMillis = nowMillis,
+                zoneId = zoneId
+            )
+            StatsPeriodType.MONTH -> DateBuckets.monthCycleBuckets(
+                transactions = transactions,
+                startDate = startDate,
+                endDate = endDate,
+                nowMillis = nowMillis,
+                zoneId = zoneId
+            )
+            StatsPeriodType.YEAR -> DateBuckets.yearBuckets(
+                transactions = transactions,
+                year = startDate.year,
+                nowMillis = nowMillis,
+                zoneId = zoneId
+            )
+        }
+
+        return buckets.map { bucket ->
+            TrendPoint(
+                label = bucket.axisLabel,
+                totalExpense = bucket.totalExpense,
+                tooltipLabel = bucket.tooltipLabel,
+                isToday = bucket.isToday,
+                isFuture = bucket.isFuture,
+                dayOfMonth = bucket.dayOfMonth
+            )
         }
     }
 }

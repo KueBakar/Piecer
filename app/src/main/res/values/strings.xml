@@ -155,6 +155,11 @@
     <string name="stats_compare_same">Sama dengan periode sebelumnya</string>
     <string name="stats_compare_none">Belum ada pembanding periode sebelumnya</string>
     <string name="stats_donut_title">Pengeluaran per Kategori</string>
+    <string name="stats_donut_empty">Belum ada pengeluaran</string>
+    <string name="stats_donut_total_label">Total</string>
+    <string name="stats_donut_other">Lainnya</string>
+    <string name="stats_percent_less_than_one">&lt;1%</string>
+    <string name="stats_bar_selected_format">%1$s: %2$s</string>
     <string name="stats_trend_title">Tren Pengeluaran</string>
     <string name="stats_top_categories_title">5 Kategori Terbesar</string>
     <string name="stats_empty_title">Belum ada data statistik</string>

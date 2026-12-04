@@ -133,3 +133,4 @@ Write-Host "APK    : $distApkPath"
 Write-Host "Ukuran : $sizeBytes bytes"
 Write-Host "SHA256 : $sha256"
 Write-Host "Update : $updateJsonPath"
+Write-Host "Jalankan uji asap di APK RELEASE: lihat RELEASE_CHECKLIST.md. Unggah APK ke GitHub Release DULU, baru push docs/update.json." -ForegroundColor Yellow

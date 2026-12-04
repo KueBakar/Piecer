@@ -6,6 +6,8 @@ import com.piecer.app.data.preferences.SettingsRepository
 import com.piecer.app.data.repository.CategoryRepository
 import com.piecer.app.data.repository.TransactionRepository
 import com.piecer.app.util.CategoryExpenseSlice
+import com.piecer.app.util.DonutCalculator
+import com.piecer.app.util.DonutChartData
 import com.piecer.app.util.PeriodSummaryComparison
 import com.piecer.app.util.StatisticsCalculator
 import com.piecer.app.util.StatsPeriodType
@@ -32,6 +34,11 @@ data class StatisticsUiState(
         netBalance = 0L,
         previousExpense = 0L,
         expenseChangePercent = null
+    ),
+    val donutData: DonutChartData = DonutChartData(
+        slices = emptyList(),
+        totalExpense = 0L,
+        gapDegrees = 0f
     ),
     val categorySlices: List<CategoryExpenseSlice> = emptyList(),
     val topCategories: List<CategoryExpenseSlice> = emptyList(),
@@ -73,21 +80,31 @@ class StatisticsViewModel @Inject constructor(
         val summary = StatisticsCalculator.computeSummaryComparison(
             transactions = transactions,
             currentRange = currentRange,
-            previousRange = previousRange
+            previousRange = previousRange,
+            nowMillis = now
         )
 
         val categoryMap = categories.associateBy { it.id }
+        val donutData = DonutCalculator.calculate(
+            transactions = transactions,
+            categories = categoryMap,
+            startMillis = currentRange.startMillis,
+            endMillis = currentRange.endMillis,
+            nowMillis = now
+        )
         val slices = StatisticsCalculator.computeCategoryBreakdown(
             transactions = transactions,
             categories = categoryMap,
             startMillis = currentRange.startMillis,
-            endMillis = currentRange.endMillis
+            endMillis = currentRange.endMillis,
+            nowMillis = now
         )
         val trendPoints = StatisticsCalculator.computeTrendPoints(
             transactions = transactions,
             periodType = type,
             startMillis = currentRange.startMillis,
-            endMillis = currentRange.endMillis
+            endMillis = currentRange.endMillis,
+            nowMillis = now
         )
 
         StatisticsUiState(
@@ -96,6 +113,7 @@ class StatisticsViewModel @Inject constructor(
             periodLabel = currentRange.label,
             canGoNext = offset < 0,
             summary = summary,
+            donutData = donutData,
             categorySlices = slices,
             topCategories = slices.take(5),
             trendPoints = trendPoints,

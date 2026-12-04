@@ -18,13 +18,13 @@ data class DailyExpensePoint(
     val dayStartMillis: Long,
     val dayShortLabel: String,
     val totalExpense: Long,
-    val isToday: Boolean
+    val isToday: Boolean,
+    val tooltipLabel: String = ""
 )
 
 object DateUtils {
     private val indoLocale = Locale("in", "ID")
     private val fullDateFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", indoLocale)
-    private val shortDayFormatter = DateTimeFormatter.ofPattern("EE", indoLocale)
 
     fun startOfDayMillis(
         epochMillis: Long,
@@ -119,27 +119,17 @@ object DateUtils {
         nowMillis: Long = System.currentTimeMillis(),
         zoneId: ZoneId = ZoneId.systemDefault()
     ): List<DailyExpensePoint> {
-        val today = Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalDate()
-        val totalsByDate = HashMap<LocalDate, Long>(8)
-
-        for (tx in transactions) {
-            if (tx.type == TransactionType.EXPENSE) {
-                val txDate = Instant.ofEpochMilli(tx.date).atZone(zoneId).toLocalDate()
-                if (!txDate.isBefore(today.minusDays(6)) && !txDate.isAfter(today)) {
-                    totalsByDate[txDate] = (totalsByDate[txDate] ?: 0L) + tx.amount
-                }
-            }
-        }
-
-        return (6 downTo 0).map { offset ->
-            val date = today.minusDays(offset.toLong())
-            val dayStart = date.atStartOfDay(zoneId).toInstant().toEpochMilli()
-            val label = date.format(shortDayFormatter).replace(".", "").take(3)
+        return DateBuckets.last7DaysBuckets(
+            transactions = transactions,
+            nowMillis = nowMillis,
+            zoneId = zoneId
+        ).map { bucket ->
             DailyExpensePoint(
-                dayStartMillis = dayStart,
-                dayShortLabel = label,
-                totalExpense = totalsByDate[date] ?: 0L,
-                isToday = offset == 0
+                dayStartMillis = bucket.startMillis,
+                dayShortLabel = bucket.axisLabel,
+                totalExpense = bucket.totalExpense,
+                isToday = bucket.isToday,
+                tooltipLabel = bucket.tooltipLabel
             )
         }
     }

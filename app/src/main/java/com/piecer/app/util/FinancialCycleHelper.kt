@@ -3,9 +3,7 @@ package com.piecer.app.util
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-import java.util.Locale
 
 data class CyclePeriod(
     val startDate: LocalDate,
@@ -16,9 +14,6 @@ data class CyclePeriod(
 )
 
 object FinancialCycleHelper {
-    private val indoLocale = Locale("in", "ID")
-    private val dayMonthFormatter = DateTimeFormatter.ofPattern("d MMM", indoLocale)
-    private val monthYearFormatter = DateTimeFormatter.ofPattern("MMM yyyy", indoLocale)
 
     fun currentPeriod(
         nowMillis: Long = System.currentTimeMillis(),
@@ -65,9 +60,9 @@ object FinancialCycleHelper {
 
     fun formatCycleLabel(period: CyclePeriod, cycleStartDay: Int): String {
         return if (cycleStartDay.coerceIn(1, 28) == 1) {
-            period.startDate.format(monthYearFormatter)
+            DateBuckets.formatMonthYear(period.startDate)
         } else {
-            "${period.startDate.format(dayMonthFormatter)} - ${period.endDate.format(dayMonthFormatter)}"
+            "${DateBuckets.formatDayMonth(period.startDate)} - ${DateBuckets.formatDayMonth(period.endDate)}"
         }
     }
 }
