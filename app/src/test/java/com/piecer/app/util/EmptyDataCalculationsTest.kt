@@ -129,7 +129,7 @@ class EmptyDataCalculationsTest {
             nowMillis = fixedNowMillis,
             periodLabel = "Januari 2026"
         )
-        assertTrue(transferWrapped.hasData)
+        assertFalse(transferWrapped.hasData)
         assertEquals(0L, transferWrapped.totalExpense)
         assertEquals(0L, transferWrapped.totalIncome)
         assertEquals(0, transferWrapped.topCategoryPercent)

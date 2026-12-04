@@ -87,7 +87,8 @@ fun SettingsScreen(
     onOpenReminderStatus: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
     onOpenCrashReport: () -> Unit = {},
-    onReplaySplash: () -> Unit = {}
+    onReplaySplash: () -> Unit = {},
+    onPreviewWrappedSample: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
@@ -596,6 +597,12 @@ fun SettingsScreen(
                                 title = stringResource(id = R.string.settings_replay_splash_title),
                                 subtitle = stringResource(id = R.string.settings_replay_splash_desc),
                                 onClick = onReplaySplash
+                            )
+                            HorizontalDivider(color = colorScheme.outlineVariant)
+                            SettingsActionRow(
+                                title = stringResource(id = R.string.settings_wrapped_sample_title),
+                                subtitle = stringResource(id = R.string.settings_wrapped_sample_desc),
+                                onClick = onPreviewWrappedSample
                             )
                             HorizontalDivider(color = colorScheme.outlineVariant)
                             SettingsActionRow(

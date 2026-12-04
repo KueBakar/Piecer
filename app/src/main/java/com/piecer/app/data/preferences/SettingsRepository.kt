@@ -48,7 +48,8 @@ data class AppSettings(
     val quickEntryCorrections: Map<String, String> = emptyMap(),
     val lastUsedWalletId: Long? = null,
     val voiceEntryEnabled: Boolean = true,
-    val voiceInfoShown: Boolean = false
+    val voiceInfoShown: Boolean = false,
+    val wrappedHideAmounts: Boolean = false
 ) {
     val isPinEnabled: Boolean get() = !pinHash.isNullOrBlank() && !pinSalt.isNullOrBlank()
 }
@@ -88,6 +89,7 @@ class SettingsRepository @Inject constructor(
         val LAST_USED_WALLET_ID = longPreferencesKey("last_used_wallet_id")
         val VOICE_ENTRY_ENABLED = booleanPreferencesKey("voice_entry_enabled")
         val VOICE_INFO_SHOWN = booleanPreferencesKey("voice_info_shown")
+        val WRAPPED_HIDE_AMOUNTS = booleanPreferencesKey("wrapped_hide_amounts")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -119,7 +121,8 @@ class SettingsRepository @Inject constructor(
             quickEntryCorrections = decodeCorrections(prefs[Keys.QUICK_ENTRY_CORRECTIONS]),
             lastUsedWalletId = prefs[Keys.LAST_USED_WALLET_ID],
             voiceEntryEnabled = prefs[Keys.VOICE_ENTRY_ENABLED] ?: true,
-            voiceInfoShown = prefs[Keys.VOICE_INFO_SHOWN] ?: false
+            voiceInfoShown = prefs[Keys.VOICE_INFO_SHOWN] ?: false,
+            wrappedHideAmounts = prefs[Keys.WRAPPED_HIDE_AMOUNTS] ?: false
         )
     }
 
@@ -233,6 +236,10 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setVoiceInfoShown(shown: Boolean) {
         context.settingsDataStore.edit { it[Keys.VOICE_INFO_SHOWN] = shown }
+    }
+
+    suspend fun setWrappedHideAmounts(hidden: Boolean) {
+        context.settingsDataStore.edit { it[Keys.WRAPPED_HIDE_AMOUNTS] = hidden }
     }
 
     suspend fun saveQuickEntryCorrection(keyword: String, categoryName: String) {

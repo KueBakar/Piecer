@@ -191,7 +191,8 @@ class MainActivity : FragmentActivity() {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
             }
 
-            val useDarkSystemBars = showSplash || darkTheme
+            var isWrappedStoryMode by remember { mutableStateOf(false) }
+            val useDarkSystemBars = showSplash || darkTheme || isWrappedStoryMode
             LaunchedEffect(useDarkSystemBars) {
                 enableEdgeToEdge(
                     statusBarStyle = if (useDarkSystemBars) {
@@ -287,6 +288,7 @@ class MainActivity : FragmentActivity() {
                                 openCrashReportRequest = openCrashReportRequest,
                                 onCrashReportRequestHandled = { openCrashReportRequest = false },
                                 onReplaySplash = mainViewModel::replaySplash,
+                                onWrappedStoryModeChanged = { isWrappedStoryMode = it },
                                 availableUpdateVersion = if (updateState.isFeatureEnabled) updateState.availableUpdate?.versionName else null,
                                 onOpenUpdateDialog = mainViewModel::openUpdateDialog
                             )
@@ -532,6 +534,7 @@ fun PiecerApp(
     openCrashReportRequest: Boolean = false,
     onCrashReportRequestHandled: () -> Unit = {},
     onReplaySplash: () -> Unit = {},
+    onWrappedStoryModeChanged: (Boolean) -> Unit = {},
     availableUpdateVersion: String? = null,
     onOpenUpdateDialog: () -> Unit = {}
 ) {
@@ -882,6 +885,14 @@ fun PiecerApp(
                         if (BuildConfig.CRASH_DIAGNOSTICS_ENABLED) {
                             onReplaySplash()
                         }
+                    },
+                    onPreviewWrappedSample = {
+                        if (BuildConfig.CRASH_DIAGNOSTICS_ENABLED) {
+                            wrappedViewModel.startSamplePreview()
+                            safeNavigateRoute(PiecerRoutes.WRAPPED) {
+                                launchSingleTop = true
+                            }
+                        }
                     }
                 )
             }
@@ -899,7 +910,8 @@ fun PiecerApp(
             composable(PiecerRoutes.WRAPPED) {
                 WrappedScreen(
                     viewModel = wrappedViewModel,
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.popBackStack() },
+                    onStoryModeChanged = onWrappedStoryModeChanged
                 )
             }
             if (PiecerRoutes.CRASH_REPORT in registeredRoutes) {

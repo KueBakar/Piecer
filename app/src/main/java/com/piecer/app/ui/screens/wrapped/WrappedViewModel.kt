@@ -7,6 +7,7 @@ import com.piecer.app.data.repository.CategoryRepository
 import com.piecer.app.data.repository.TransactionRepository
 import com.piecer.app.util.WrappedCalculator
 import com.piecer.app.util.WrappedPeriodMode
+import com.piecer.app.util.WrappedSampleDataProvider
 import com.piecer.app.util.WrappedSummary
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -25,8 +27,9 @@ data class WrappedUiState(
     val mode: WrappedPeriodMode = WrappedPeriodMode.MONTH,
     val year: Int = Calendar.getInstance().get(Calendar.YEAR),
     val monthZeroBased: Int = Calendar.getInstance().get(Calendar.MONTH),
-    val hideAmountsOnShare: Boolean = false,
+    val hideAmounts: Boolean = false,
     val reduceMotion: Boolean = false,
+    val isSamplePreview: Boolean = false,
     val summary: WrappedSummary? = null
 )
 
@@ -34,13 +37,13 @@ data class WrappedUiState(
 class WrappedViewModel @Inject constructor(
     transactionRepository: TransactionRepository,
     categoryRepository: CategoryRepository,
-    settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository
 ) : ViewModel() {
 
     private val _mode = MutableStateFlow(WrappedPeriodMode.MONTH)
     private val _year = MutableStateFlow(Calendar.getInstance().get(Calendar.YEAR))
     private val _month = MutableStateFlow(Calendar.getInstance().get(Calendar.MONTH))
-    private val _hideAmountsOnShare = MutableStateFlow(false)
+    private val _isSamplePreview = MutableStateFlow(false)
 
     val uiState: StateFlow<WrappedUiState> = combine(
         transactionRepository.observeAll(),
@@ -49,7 +52,7 @@ class WrappedViewModel @Inject constructor(
         _mode,
         _year,
         _month,
-        _hideAmountsOnShare
+        _isSamplePreview
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val transactions = values[0] as List<com.piecer.app.data.local.entity.TransactionEntity>
@@ -59,28 +62,44 @@ class WrappedViewModel @Inject constructor(
         val mode = values[3] as WrappedPeriodMode
         val year = values[4] as Int
         val month = values[5] as Int
-        val hideShare = values[6] as Boolean
+        val isSample = values[6] as Boolean
 
-        val label = formatPeriodLabel(mode, year, month)
-        val summary = WrappedCalculator.calculate(
-            transactions = transactions,
-            categories = categories,
-            mode = mode,
-            year = year,
-            monthZeroBased = month,
-            cycleStartDay = settings.cycleStartDay,
-            nowMillis = System.currentTimeMillis(),
-            periodLabel = label
-        )
+        if (isSample) {
+            val sample = WrappedSampleDataProvider.buildSamplePayload(
+                cycleStartDay = settings.cycleStartDay
+            )
+            WrappedUiState(
+                mode = WrappedPeriodMode.MONTH,
+                year = sample.year,
+                monthZeroBased = sample.monthZeroBased,
+                hideAmounts = settings.wrappedHideAmounts,
+                reduceMotion = settings.reduceMotion,
+                isSamplePreview = true,
+                summary = sample.summary
+            )
+        } else {
+            val label = formatPeriodLabel(mode, year, month)
+            val summary = WrappedCalculator.calculate(
+                transactions = transactions,
+                categories = categories,
+                mode = mode,
+                year = year,
+                monthZeroBased = month,
+                cycleStartDay = settings.cycleStartDay,
+                nowMillis = System.currentTimeMillis(),
+                periodLabel = label
+            )
 
-        WrappedUiState(
-            mode = mode,
-            year = year,
-            monthZeroBased = month,
-            hideAmountsOnShare = hideShare,
-            reduceMotion = settings.reduceMotion,
-            summary = summary
-        )
+            WrappedUiState(
+                mode = mode,
+                year = year,
+                monthZeroBased = month,
+                hideAmounts = settings.wrappedHideAmounts,
+                reduceMotion = settings.reduceMotion,
+                isSamplePreview = false,
+                summary = summary
+            )
+        }
     }
         .flowOn(Dispatchers.Default)
         .stateIn(
@@ -119,8 +138,22 @@ class WrappedViewModel @Inject constructor(
         }
     }
 
-    fun toggleHideAmountsOnShare() {
-        _hideAmountsOnShare.value = !_hideAmountsOnShare.value
+    fun setHideAmounts(hidden: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setWrappedHideAmounts(hidden)
+        }
+    }
+
+    fun toggleHideAmounts() {
+        setHideAmounts(!uiState.value.hideAmounts)
+    }
+
+    fun startSamplePreview() {
+        _isSamplePreview.value = true
+    }
+
+    fun exitSamplePreview() {
+        _isSamplePreview.value = false
     }
 
     private fun formatPeriodLabel(mode: WrappedPeriodMode, year: Int, monthZeroBased: Int): String {

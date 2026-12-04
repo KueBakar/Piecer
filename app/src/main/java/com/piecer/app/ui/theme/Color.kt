@@ -22,6 +22,10 @@ val Mint = Color(0xFF34D399)
 val Coral = Color(0xFFF87171)
 val Amber = Color(0xFFFBBF24)
 
+// Aksen khusus Rekap PIECER
+val Sky = Color(0xFF7DD3FC)
+val Lilac = Color(0xFFC4B5FD)
+
 @Immutable
 data class PiecerColors(
     val cardLight: Color,
@@ -34,6 +38,8 @@ data class PiecerColors(
     val mint: Color,
     val coral: Color,
     val amber: Color,
+    val sky: Color,
+    val lilac: Color,
     val splashPieColors: List<Color>
 )
 
@@ -48,6 +54,8 @@ val LightPiecerColors = PiecerColors(
     mint = Mint,
     coral = Coral,
     amber = Amber,
+    sky = Sky,
+    lilac = Lilac,
     splashPieColors = listOf(Ink, Charcoal, Graphite, Stone, Mint)
 )
 
@@ -62,6 +70,8 @@ val DarkPiecerColors = PiecerColors(
     mint = Mint,
     coral = Coral,
     amber = Amber,
+    sky = Sky,
+    lilac = Lilac,
     splashPieColors = listOf(Snow, Mist, Stone, Graphite, Mint)
 )
 

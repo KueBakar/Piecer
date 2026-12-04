@@ -93,6 +93,81 @@ class WrappedCalculatorTest {
         assertTrue(hiddenText.contains("60%"))
     }
 
+    @Test
+    fun calculate_singleTransactionWithoutIncome_andExcludesTransfers() {
+        val now = calendarMillis(2026, Calendar.MAY, 20, 12)
+        val categories = listOf(
+            CategoryEntity(id = 1L, name = "Makan", type = CategoryType.EXPENSE, iconKey = "restaurant", colorKey = "coral", isDefault = true)
+        )
+        val txs = listOf(
+            TransactionEntity(id = 1L, type = TransactionType.EXPENSE, amount = 75_000L, categoryId = 1L, walletId = 1L, date = calendarMillis(2026, Calendar.MAY, 5, 10), note = "Nasi goreng", createdAt = 0L),
+            TransactionEntity(id = 2L, type = TransactionType.TRANSFER, amount = 500_000L, categoryId = null, walletId = 1L, toWalletId = 2L, date = calendarMillis(2026, Calendar.MAY, 6, 10), createdAt = 0L)
+        )
+
+        val summary = WrappedCalculator.calculate(
+            transactions = txs,
+            categories = categories,
+            mode = WrappedPeriodMode.MONTH,
+            year = 2026,
+            monthZeroBased = Calendar.MAY,
+            cycleStartDay = 1,
+            nowMillis = now,
+            periodLabel = "Mei 2026"
+        )
+
+        assertTrue(summary.hasData)
+        assertEquals(75_000L, summary.totalExpense)
+        assertEquals(0L, summary.totalIncome)
+        assertEquals(1, summary.transactionCount)
+        assertEquals(1, summary.recordingDaysCount)
+        assertEquals(1, summary.recordingStreakDays)
+        assertEquals("Nasi goreng", summary.largestExpense?.note)
+
+        val cards = StoryTimeline.buildCards(summary).map { it.kind }
+        assertFalse(WrappedCardKind.INCOME_SAVINGS in cards)
+        assertTrue(WrappedCardKind.LARGEST_EXPENSE in cards)
+    }
+
+    @Test
+    fun calculate_crossCyclePeriod_countsAcrossMonthBoundary() {
+        // Siklus mulai tgl 25: periode Mei (25 Mei - 24 Juni)
+        val now = calendarMillis(2026, Calendar.JUNE, 26, 12)
+        val txs = listOf(
+            TransactionEntity(id = 1L, type = TransactionType.EXPENSE, amount = 100_000L, categoryId = null, walletId = 1L, date = calendarMillis(2026, Calendar.MAY, 25, 10), createdAt = 0L),
+            TransactionEntity(id = 2L, type = TransactionType.EXPENSE, amount = 250_000L, categoryId = null, walletId = 1L, date = calendarMillis(2026, Calendar.JUNE, 10, 10), createdAt = 0L),
+            // Di luar siklus (25 Juni)
+            TransactionEntity(id = 3L, type = TransactionType.EXPENSE, amount = 900_000L, categoryId = null, walletId = 1L, date = calendarMillis(2026, Calendar.JUNE, 25, 10), createdAt = 0L)
+        )
+
+        val summary = WrappedCalculator.calculate(
+            transactions = txs,
+            categories = emptyList(),
+            mode = WrappedPeriodMode.MONTH,
+            year = 2026,
+            monthZeroBased = Calendar.MAY,
+            cycleStartDay = 25,
+            nowMillis = now,
+            periodLabel = "Mei 2026"
+        )
+
+        assertTrue(summary.hasData)
+        assertEquals(350_000L, summary.totalExpense)
+        assertEquals(2, summary.transactionCount)
+    }
+
+    @Test
+    fun sampleDataProvider_buildsCompleteSummary() {
+        val sample = WrappedSampleDataProvider.buildSamplePayload(
+            nowMillis = calendarMillis(2026, Calendar.MAY, 20, 12),
+            cycleStartDay = 1
+        )
+        assertTrue(sample.summary.hasData)
+        assertTrue(sample.summary.totalExpense > 0L)
+        assertTrue(sample.summary.totalIncome > 0L)
+        assertTrue(sample.summary.topCategories.isNotEmpty())
+        assertEquals(8, StoryTimeline.buildCards(sample.summary).size)
+    }
+
     private fun calendarMillis(year: Int, month: Int, day: Int, hour: Int): Long {
         return Calendar.getInstance().apply {
             set(Calendar.YEAR, year)
