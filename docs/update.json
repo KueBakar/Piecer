@@ -1,9 +1,9 @@
 ﻿{
-    "versionCode":  10501,
-    "versionName":  "1.5.1",
-    "apkUrl":  "https://github.com/KueBakar/Piecer/releases/download/v1.5.1/PIECER-v1.5.1.apk",
-    "sha256":  "15a3d474f0cb34e543bf05c54c4c683c6946d3a9d3d46a1e2c7a42ea62d26c3a",
+    "versionCode":  10505,
+    "versionName":  "1.5.5",
+    "apkUrl":  "https://github.com/KueBakar/Piecer/releases/download/v1.5.5/PIECER-v1.5.5.apk",
+    "sha256":  "6e4612384941c684a6117c13687466c8d9886ba34a08642a2b7c3507cbd91e2d",
     "sizeBytes":  3717104,
     "minSdk":  26,
-    "releaseNotes":  "### Perbaikan\n- Menu Wrapped membuat app tertutup sendiri\n- Navigasi menu Lainnya diperiksa dan diamankan agar tidak menutup app"
+    "releaseNotes":  "### Perbaikan\n- Donut Chart: Pembaruan celah kosong, persentase largest remainder 100%, palet tema, info detail di tengah saat diketuk, dan animasi 600ms.\n- Tanggal \u0026 Tren: Perbaikan siklus bulanan, label sumbu X anti-tabrakan, penamaan bahasa Indonesia, hari masa depan kosong, serta ketuk batang untuk detail nominal.\n- Ikon Adaptif: Logo diperkecil ke 78% agar masuk zona aman 66dp pada ikon foreground, round, dan monochrome.\n\n### Memperbagus\n- ScrollEdgeFade: Penambahan efek gradien pinggir gulir dan divider header dinamis, integrasi ke berbagai layar.\n- Wrapped Rekap: Penambahan fitur kepribadian finansial, rekap tahunan, kebijakan banner, kartu story interaktif, render \u0026 berbagi gambar."
 }
