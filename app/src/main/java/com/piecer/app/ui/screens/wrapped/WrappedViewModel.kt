@@ -3,6 +3,7 @@ package com.piecer.app.ui.screens.wrapped
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.piecer.app.data.preferences.SettingsRepository
+import com.piecer.app.data.repository.BudgetRepository
 import com.piecer.app.data.repository.CategoryRepository
 import com.piecer.app.data.repository.TransactionRepository
 import com.piecer.app.util.WrappedCalculator
@@ -37,6 +38,7 @@ data class WrappedUiState(
 class WrappedViewModel @Inject constructor(
     transactionRepository: TransactionRepository,
     categoryRepository: CategoryRepository,
+    budgetRepository: BudgetRepository,
     private val settingsRepository: SettingsRepository
 ) : ViewModel() {
 
@@ -48,6 +50,7 @@ class WrappedViewModel @Inject constructor(
     val uiState: StateFlow<WrappedUiState> = combine(
         transactionRepository.observeAll(),
         categoryRepository.observeAll(),
+        budgetRepository.observeAll(),
         settingsRepository.settingsFlow,
         _mode,
         _year,
@@ -58,11 +61,13 @@ class WrappedViewModel @Inject constructor(
         val transactions = values[0] as List<com.piecer.app.data.local.entity.TransactionEntity>
         @Suppress("UNCHECKED_CAST")
         val categories = values[1] as List<com.piecer.app.data.local.entity.CategoryEntity>
-        val settings = values[2] as com.piecer.app.data.preferences.AppSettings
-        val mode = values[3] as WrappedPeriodMode
-        val year = values[4] as Int
-        val month = values[5] as Int
-        val isSample = values[6] as Boolean
+        @Suppress("UNCHECKED_CAST")
+        val budgets = values[2] as List<com.piecer.app.data.local.entity.BudgetEntity>
+        val settings = values[3] as com.piecer.app.data.preferences.AppSettings
+        val mode = values[4] as WrappedPeriodMode
+        val year = values[5] as Int
+        val month = values[6] as Int
+        val isSample = values[7] as Boolean
 
         if (isSample) {
             val sample = WrappedSampleDataProvider.buildSamplePayload(
@@ -87,7 +92,8 @@ class WrappedViewModel @Inject constructor(
                 monthZeroBased = month,
                 cycleStartDay = settings.cycleStartDay,
                 nowMillis = System.currentTimeMillis(),
-                periodLabel = label
+                periodLabel = label,
+                budgets = budgets
             )
 
             WrappedUiState(
@@ -110,6 +116,13 @@ class WrappedViewModel @Inject constructor(
 
     fun setMode(mode: WrappedPeriodMode) {
         _mode.value = mode
+    }
+
+    fun openPeriod(mode: WrappedPeriodMode, year: Int, monthZeroBased: Int) {
+        _isSamplePreview.value = false
+        _mode.value = mode
+        _year.value = year
+        _month.value = monthZeroBased.coerceIn(Calendar.JANUARY, Calendar.DECEMBER)
     }
 
     fun previousPeriod() {

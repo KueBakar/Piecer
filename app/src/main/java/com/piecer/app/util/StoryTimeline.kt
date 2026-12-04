@@ -2,13 +2,16 @@ package com.piecer.app.util
 
 enum class WrappedCardKind {
     INTRO,
+    ANNUAL_OVERVIEW,
     TOTAL_EXPENSE,
     TOP_CATEGORIES,
     MONEY_DONUT,
     PEAK_DAY_OF_WEEK,
     LARGEST_EXPENSE,
     INCOME_SAVINGS,
-    RECORDING_HABITS
+    RECORDING_HABITS,
+    MONEY_PERSONALITY,
+    CLOSING
 }
 
 data class StoryCardSpec(
@@ -34,6 +37,10 @@ object StoryTimeline {
         return buildList {
             add(StoryCardSpec(WrappedCardKind.INTRO, DEFAULT_DURATION_MS))
 
+            if (summary.mode == WrappedPeriodMode.YEAR && summary.annualOverview != null) {
+                add(StoryCardSpec(WrappedCardKind.ANNUAL_OVERVIEW, LIST_DURATION_MS))
+            }
+
             if (summary.totalExpense > 0L) {
                 add(StoryCardSpec(WrappedCardKind.TOTAL_EXPENSE, DEFAULT_DURATION_MS))
                 if (summary.topCategories.isNotEmpty()) {
@@ -55,8 +62,16 @@ object StoryTimeline {
             }
 
             add(StoryCardSpec(WrappedCardKind.RECORDING_HABITS, DEFAULT_DURATION_MS))
+
+            if (summary.moneyPersonality != null) {
+                add(StoryCardSpec(WrappedCardKind.MONEY_PERSONALITY, DEFAULT_DURATION_MS))
+            }
+
+            add(StoryCardSpec(WrappedCardKind.CLOSING, DEFAULT_DURATION_MS))
         }
     }
+
+    fun buildSharePages(summary: WrappedSummary): List<StoryCardSpec> = buildCards(summary)
 
     fun initialState(summary: WrappedSummary): StoryPlaybackState {
         return StoryPlaybackState(cards = buildCards(summary))

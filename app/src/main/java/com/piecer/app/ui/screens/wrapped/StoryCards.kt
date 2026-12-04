@@ -10,7 +10,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,7 +48,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -57,9 +67,12 @@ import com.piecer.app.ui.theme.PiecerTheme
 import com.piecer.app.ui.theme.PlusJakartaSans
 import com.piecer.app.ui.theme.Stone
 import com.piecer.app.ui.theme.White
+import androidx.compose.ui.graphics.graphicsLayer
 import com.piecer.app.util.CountUp
 import com.piecer.app.util.DateUtils
+import com.piecer.app.util.MoneyPersonalityType
 import com.piecer.app.util.WrappedCardKind
+import com.piecer.app.util.WrappedPeriodMode
 import com.piecer.app.util.WrappedSummary
 import com.piecer.app.util.formatRupiah
 import kotlin.math.abs
@@ -69,6 +82,7 @@ fun storyAccentFor(kind: WrappedCardKind): Color {
     val colors = PiecerTheme.colors
     return when (kind) {
         WrappedCardKind.INTRO -> colors.mint
+        WrappedCardKind.ANNUAL_OVERVIEW -> colors.sky
         WrappedCardKind.TOTAL_EXPENSE -> colors.coral
         WrappedCardKind.TOP_CATEGORIES -> colors.amber
         WrappedCardKind.MONEY_DONUT -> colors.sky
@@ -76,6 +90,8 @@ fun storyAccentFor(kind: WrappedCardKind): Color {
         WrappedCardKind.LARGEST_EXPENSE -> colors.amber
         WrappedCardKind.INCOME_SAVINGS -> colors.mint
         WrappedCardKind.RECORDING_HABITS -> colors.sky
+        WrappedCardKind.MONEY_PERSONALITY -> colors.lilac
+        WrappedCardKind.CLOSING -> colors.mint
     }
 }
 
@@ -87,6 +103,8 @@ fun StoryCardContent(
     hideAmounts: Boolean,
     reduceMotion: Boolean,
     lightMode: Boolean,
+    onShareAll: () -> Unit = {},
+    onReplay: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val cardProgress = remember(kind) { Animatable(if (reduceMotion) 1f else 0f) }
@@ -115,10 +133,13 @@ fun StoryCardContent(
         }
     }
 
+    val cardDescription = "${summary.periodLabel} - ${kind.name}"
     Box(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 20.dp),
+            .semantics { contentDescription = cardDescription }
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 16.dp),
         contentAlignment = Alignment.Center
     ) {
         when (kind) {
@@ -127,6 +148,13 @@ fun StoryCardContent(
                 accentColor = accentColor,
                 progress = { cardProgress.value },
                 reduceMotion = reduceMotion,
+                lightMode = lightMode
+            )
+            WrappedCardKind.ANNUAL_OVERVIEW -> AnnualOverviewCard(
+                summary = summary,
+                accentColor = accentColor,
+                hideAmounts = hideAmounts,
+                progress = { cardProgress.value },
                 lightMode = lightMode
             )
             WrappedCardKind.TOTAL_EXPENSE -> TotalExpenseCard(
@@ -178,6 +206,21 @@ fun StoryCardContent(
                 accentColor = accentColor,
                 progress = { cardProgress.value },
                 lightMode = lightMode
+            )
+            WrappedCardKind.MONEY_PERSONALITY -> MoneyPersonalityCard(
+                summary = summary,
+                accentColor = accentColor,
+                progress = { cardProgress.value },
+                lightMode = lightMode
+            )
+            WrappedCardKind.CLOSING -> ClosingCard(
+                summary = summary,
+                accentColor = accentColor,
+                hideAmounts = hideAmounts,
+                progress = { cardProgress.value },
+                lightMode = lightMode,
+                onShareAll = onShareAll,
+                onReplay = onReplay
             )
         }
     }
@@ -251,13 +294,13 @@ private fun IntroCard(
             modifier = Modifier
                 .size(128.dp)
                 .drawWithCache {
-                    val r = size.minDimension / 2.2f
+                    val r = size.minDimension / 2.14f
                     val mainCenter = Offset(size.width / 2f - 0.07f * r, size.height / 2f + 0.07f * r)
                     val sliceR = 0.94f * r
                     val sliceCenterFinal = Offset(mainCenter.x + 0.20f * r, mainCenter.y - 0.20f * r)
                     val sliceFinalTopLeft = Offset(sliceCenterFinal.x - sliceR, sliceCenterFinal.y - sliceR)
                     val sliceSize = Size(2f * sliceR, 2f * sliceR)
-                    val startOffset = Offset(0.95f * r, -0.95f * r)
+                    val startOffset = Offset(1.0f * r, -1.0f * r)
 
                     onDrawBehind {
                         val t = assembleProgress.value
@@ -277,7 +320,7 @@ private fun IntroCard(
                         if (sliceFrac > 0.01f) {
                             val inv = 1f - sliceFrac
                             drawArc(
-                                color = accentColor,
+                                color = White,
                                 startAngle = -90f,
                                 sweepAngle = 90f,
                                 useCenter = true,
@@ -1175,6 +1218,482 @@ private fun HabitStatTile(
                 textAlign = TextAlign.Center,
                 maxLines = 2
             )
+        }
+    }
+}
+
+@Composable
+private fun AnnualOverviewCard(
+    summary: WrappedSummary,
+    accentColor: Color,
+    hideAmounts: Boolean,
+    progress: () -> Float,
+    lightMode: Boolean
+) {
+    val annual = summary.annualOverview ?: return
+    val colors = PiecerTheme.colors
+    val masked = stringResource(id = R.string.wrapped_masked_amount)
+    val maxMonth = annual.monthlyBars.maxOfOrNull { it.totalExpense }?.coerceAtLeast(1L) ?: 1L
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        StoryEyebrow(
+            text = stringResource(id = R.string.wrapped_annual_eyebrow),
+            accentColor = accentColor,
+            modifier = Modifier.staggeredEntrance(0, progress, lightMode)
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Text(
+            text = stringResource(id = R.string.wrapped_annual_headline, annual.year),
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontFamily = PlusJakartaSans,
+                fontWeight = FontWeight.ExtraBold
+            ),
+            color = White,
+            modifier = Modifier.staggeredEntrance(1, progress, lightMode)
+        )
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        // Grafik 12 bulan (Jan..Des)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(130.dp)
+                .staggeredEntrance(2, progress, lightMode),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            annual.monthlyBars.forEach { bar ->
+                val ratio = if (bar.totalExpense > 0L) {
+                    (bar.totalExpense.toFloat() / maxMonth.toFloat()).coerceIn(0.10f, 1f)
+                } else {
+                    0.05f
+                }
+                val barColor = when {
+                    bar.isMostExpensive -> colors.coral
+                    bar.isMostFrugal -> colors.mint
+                    else -> White.copy(alpha = 0.22f)
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.BottomCenter
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.75f)
+                                .fillMaxHeight(ratio * progress().coerceIn(0.15f, 1f))
+                                .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                .background(barColor)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = bar.shortLabel.take(1),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (bar.isMostExpensive || bar.isMostFrugal) barColor else Stone
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Bulan paling boros & paling hemat
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .staggeredEntrance(3, progress, lightMode),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            annual.mostExpensiveMonth?.let { peak ->
+                HabitStatTile(
+                    value = peak.fullLabel,
+                    label = if (hideAmounts) {
+                        stringResource(id = R.string.wrapped_annual_peak_month)
+                    } else {
+                        "${stringResource(id = R.string.wrapped_annual_peak_month)}\n${formatRupiah(peak.totalExpense)}"
+                    },
+                    accentColor = colors.coral,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            annual.mostFrugalMonth?.let { frugal ->
+                HabitStatTile(
+                    value = frugal.fullLabel,
+                    label = if (hideAmounts) {
+                        stringResource(id = R.string.wrapped_annual_frugal_month)
+                    } else {
+                        "${stringResource(id = R.string.wrapped_annual_frugal_month)}\n${formatRupiah(frugal.totalExpense)}"
+                    },
+                    accentColor = colors.mint,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Total tahun
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .staggeredEntrance(4, progress, lightMode),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            HabitStatTile(
+                value = if (hideAmounts) masked else formatRupiah(annual.totalExpense),
+                label = stringResource(id = R.string.wrapped_annual_total_expense),
+                accentColor = colors.coral,
+                modifier = Modifier.weight(1f)
+            )
+            HabitStatTile(
+                value = if (hideAmounts) masked else formatRupiah(annual.totalIncome),
+                label = stringResource(id = R.string.wrapped_annual_total_income),
+                accentColor = colors.mint,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        annual.topRisingCategory?.let { rising ->
+            Spacer(modifier = Modifier.height(12.dp))
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = accentColor.copy(alpha = 0.16f),
+                modifier = Modifier.staggeredEntrance(5, progress, lightMode)
+            ) {
+                val risingText = if (rising.increasePercent != null) {
+                    stringResource(
+                        id = R.string.wrapped_annual_rising_cat,
+                        rising.categoryName,
+                        rising.increasePercent
+                    )
+                } else {
+                    stringResource(
+                        id = R.string.wrapped_annual_rising_cat_no_pct,
+                        rising.categoryName
+                    )
+                }
+                Text(
+                    text = risingText,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = accentColor,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MoneyPersonalityCard(
+    summary: WrappedSummary,
+    accentColor: Color,
+    progress: () -> Float,
+    lightMode: Boolean
+) {
+    val personality = summary.moneyPersonality ?: return
+    val (titleRes, descRes) = when (personality.type) {
+        MoneyPersonalityType.SI_HEMAT_RAPI ->
+            R.string.wrapped_personality_si_hemat_rapi_title to R.string.wrapped_personality_si_hemat_rapi_desc
+        MoneyPersonalityType.PENJAGA_ANGGARAN ->
+            R.string.wrapped_personality_penjaga_anggaran_title to R.string.wrapped_personality_penjaga_anggaran_desc
+        MoneyPersonalityType.PENCATAT_KONSISTEN ->
+            R.string.wrapped_personality_pencatat_konsisten_title to R.string.wrapped_personality_pencatat_konsisten_desc
+        MoneyPersonalityType.PEMBURU_JAJAN ->
+            R.string.wrapped_personality_pemburu_jajan_title to R.string.wrapped_personality_pemburu_jajan_desc
+        MoneyPersonalityType.SI_TAGIHAN_TERATUR ->
+            R.string.wrapped_personality_si_tagihan_teratur_title to R.string.wrapped_personality_si_tagihan_teratur_desc
+        MoneyPersonalityType.PENJELAJAH_RUPIAH ->
+            R.string.wrapped_personality_penjelajah_rupiah_title to R.string.wrapped_personality_penjelajah_rupiah_desc
+    }
+
+    val favCat = personality.favoriteCategoryName ?: stringResource(id = R.string.tx_uncategorized)
+    val chips = listOf(
+        stringResource(id = R.string.wrapped_chip_fav_cat, favCat),
+        stringResource(id = R.string.wrapped_chip_savings_ratio, personality.savingsRatioPercent),
+        stringResource(id = R.string.wrapped_chip_active_days, personality.recordingDaysCount)
+    )
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        StoryEyebrow(
+            text = stringResource(id = R.string.wrapped_personality_eyebrow),
+            accentColor = accentColor,
+            modifier = Modifier.staggeredEntrance(0, progress, lightMode)
+        )
+
+        Spacer(modifier = Modifier.height(22.dp))
+
+        PersonalityPieIcon(
+            type = personality.type,
+            accentColor = accentColor,
+            modifier = Modifier
+                .size(112.dp)
+                .staggeredEntrance(1, progress, lightMode)
+        )
+
+        Spacer(modifier = Modifier.height(22.dp))
+
+        Text(
+            text = stringResource(id = titleRes),
+            style = TextStyle(
+                fontFamily = PlusJakartaSans,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 32.sp,
+                lineHeight = 38.sp
+            ),
+            color = White,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.staggeredEntrance(2, progress, lightMode)
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Text(
+            text = stringResource(id = descRes),
+            style = MaterialTheme.typography.bodyLarge,
+            color = Stone,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.staggeredEntrance(3, progress, lightMode)
+        )
+
+        Spacer(modifier = Modifier.height(22.dp))
+
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .staggeredEntrance(4, progress, lightMode),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            chips.forEach { chipText ->
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = Charcoal.copy(alpha = 0.88f)
+                ) {
+                    Text(
+                        text = chipText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = accentColor,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PersonalityPieIcon(
+    type: MoneyPersonalityType,
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val stroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+        val r = size.minDimension / 2.3f
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val pieSize = Size(r * 2f, r * 2f)
+        val topLeft = Offset(cx - r, cy - r)
+
+        when (type) {
+            MoneyPersonalityType.SI_HEMAT_RAPI -> {
+                drawArc(color = White, startAngle = 0f, sweepAngle = 250f, useCenter = true, topLeft = topLeft, size = pieSize)
+                drawArc(color = accentColor, startAngle = 260f, sweepAngle = 90f, useCenter = true, topLeft = Offset(topLeft.x + r * 0.14f, topLeft.y - r * 0.14f), size = pieSize)
+            }
+            MoneyPersonalityType.PENJAGA_ANGGARAN -> {
+                drawCircle(color = White.copy(alpha = 0.25f), radius = r, center = Offset(cx, cy), style = stroke)
+                drawArc(color = accentColor, startAngle = -90f, sweepAngle = 270f, useCenter = true, topLeft = topLeft, size = pieSize)
+            }
+            MoneyPersonalityType.PENCATAT_KONSISTEN -> {
+                for (i in 0 until 4) {
+                    drawArc(
+                        color = if (i % 2 == 0) accentColor else White,
+                        startAngle = i * 90f + 8f,
+                        sweepAngle = 74f,
+                        useCenter = true,
+                        topLeft = topLeft,
+                        size = pieSize
+                    )
+                }
+            }
+            MoneyPersonalityType.PEMBURU_JAJAN -> {
+                drawArc(color = White, startAngle = 35f, sweepAngle = 290f, useCenter = true, topLeft = topLeft, size = pieSize)
+                drawArc(color = accentColor, startAngle = -20f, sweepAngle = 45f, useCenter = true, topLeft = Offset(topLeft.x + r * 0.18f, topLeft.y), size = pieSize)
+            }
+            MoneyPersonalityType.SI_TAGIHAN_TERATUR -> {
+                drawArc(color = accentColor, startAngle = -90f, sweepAngle = 170f, useCenter = true, topLeft = topLeft, size = pieSize)
+                drawArc(color = White, startAngle = 90f, sweepAngle = 170f, useCenter = true, topLeft = topLeft, size = pieSize)
+            }
+            MoneyPersonalityType.PENJELAJAH_RUPIAH -> {
+                drawArc(color = White, startAngle = 0f, sweepAngle = 270f, useCenter = true, topLeft = topLeft, size = pieSize)
+                drawArc(color = accentColor, startAngle = -90f, sweepAngle = 90f, useCenter = true, topLeft = Offset(topLeft.x + r * 0.16f, topLeft.y - r * 0.16f), size = pieSize)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClosingCard(
+    summary: WrappedSummary,
+    accentColor: Color,
+    hideAmounts: Boolean,
+    progress: () -> Float,
+    lightMode: Boolean,
+    onShareAll: () -> Unit,
+    onReplay: () -> Unit
+) {
+    val masked = stringResource(id = R.string.wrapped_masked_amount)
+    val closingTitle = if (summary.mode == WrappedPeriodMode.YEAR) {
+        stringResource(id = R.string.wrapped_closing_next_year)
+    } else {
+        stringResource(id = R.string.wrapped_closing_next_month)
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Canvas(
+            modifier = Modifier
+                .size(96.dp)
+                .staggeredEntrance(0, progress, lightMode)
+        ) {
+            val r = size.minDimension / 2.14f
+            val mainCenter = Offset(size.width / 2f - 0.07f * r, size.height / 2f + 0.07f * r)
+            val sliceR = 0.94f * r
+            val sliceCenter = Offset(mainCenter.x + 0.20f * r, mainCenter.y - 0.20f * r)
+            drawArc(
+                color = White,
+                startAngle = 0f,
+                sweepAngle = 270f,
+                useCenter = true,
+                topLeft = Offset(mainCenter.x - r, mainCenter.y - r),
+                size = Size(2f * r, 2f * r)
+            )
+            drawArc(
+                color = White,
+                startAngle = -90f,
+                sweepAngle = 90f,
+                useCenter = true,
+                topLeft = Offset(sliceCenter.x - sliceR, sliceCenter.y - sliceR),
+                size = Size(2f * sliceR, 2f * sliceR)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        StoryEyebrow(
+            text = stringResource(id = R.string.wrapped_closing_eyebrow),
+            accentColor = accentColor,
+            modifier = Modifier.staggeredEntrance(1, progress, lightMode)
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Text(
+            text = closingTitle,
+            style = TextStyle(
+                fontFamily = PlusJakartaSans,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 30.sp,
+                lineHeight = 36.sp
+            ),
+            color = White,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.staggeredEntrance(2, progress, lightMode)
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        // Ringkasan 3 angka
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .staggeredEntrance(3, progress, lightMode),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            HabitStatTile(
+                value = if (hideAmounts) masked else formatRupiah(summary.totalExpense),
+                label = stringResource(id = R.string.wrapped_closing_stat_expense),
+                accentColor = accentColor,
+                modifier = Modifier.weight(1f)
+            )
+            HabitStatTile(
+                value = "${summary.savingsRatioPercent}%",
+                label = stringResource(id = R.string.wrapped_closing_stat_savings),
+                accentColor = accentColor,
+                modifier = Modifier.weight(1f)
+            )
+            HabitStatTile(
+                value = stringResource(id = R.string.wrapped_habit_days_value, summary.recordingDaysCount),
+                label = stringResource(id = R.string.wrapped_closing_stat_days),
+                accentColor = accentColor,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(26.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .staggeredEntrance(4, progress, lightMode),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            OutlinedButton(
+                onClick = onReplay,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .semantics { contentDescription = "Ulangi" },
+                shape = RoundedCornerShape(50),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = White)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(text = stringResource(id = R.string.wrapped_replay_story))
+            }
+
+            Button(
+                onClick = onShareAll,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .semantics { contentDescription = "Bagikan semua" },
+                shape = RoundedCornerShape(50),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = White,
+                    contentColor = com.piecer.app.ui.theme.Ink
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Share,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(text = stringResource(id = R.string.wrapped_share_all))
+            }
         }
     }
 }

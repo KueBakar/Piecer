@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -49,7 +50,8 @@ data class AppSettings(
     val lastUsedWalletId: Long? = null,
     val voiceEntryEnabled: Boolean = true,
     val voiceInfoShown: Boolean = false,
-    val wrappedHideAmounts: Boolean = false
+    val wrappedHideAmounts: Boolean = false,
+    val dismissedWrappedBannerKeys: Set<String> = emptySet()
 ) {
     val isPinEnabled: Boolean get() = !pinHash.isNullOrBlank() && !pinSalt.isNullOrBlank()
 }
@@ -90,6 +92,7 @@ class SettingsRepository @Inject constructor(
         val VOICE_ENTRY_ENABLED = booleanPreferencesKey("voice_entry_enabled")
         val VOICE_INFO_SHOWN = booleanPreferencesKey("voice_info_shown")
         val WRAPPED_HIDE_AMOUNTS = booleanPreferencesKey("wrapped_hide_amounts")
+        val DISMISSED_WRAPPED_BANNERS = stringSetPreferencesKey("dismissed_wrapped_banners")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -122,7 +125,8 @@ class SettingsRepository @Inject constructor(
             lastUsedWalletId = prefs[Keys.LAST_USED_WALLET_ID],
             voiceEntryEnabled = prefs[Keys.VOICE_ENTRY_ENABLED] ?: true,
             voiceInfoShown = prefs[Keys.VOICE_INFO_SHOWN] ?: false,
-            wrappedHideAmounts = prefs[Keys.WRAPPED_HIDE_AMOUNTS] ?: false
+            wrappedHideAmounts = prefs[Keys.WRAPPED_HIDE_AMOUNTS] ?: false,
+            dismissedWrappedBannerKeys = prefs[Keys.DISMISSED_WRAPPED_BANNERS] ?: emptySet()
         )
     }
 
@@ -240,6 +244,13 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setWrappedHideAmounts(hidden: Boolean) {
         context.settingsDataStore.edit { it[Keys.WRAPPED_HIDE_AMOUNTS] = hidden }
+    }
+
+    suspend fun dismissWrappedBanner(periodKey: String) {
+        context.settingsDataStore.edit { prefs ->
+            val current = prefs[Keys.DISMISSED_WRAPPED_BANNERS] ?: emptySet()
+            prefs[Keys.DISMISSED_WRAPPED_BANNERS] = current + periodKey
+        }
     }
 
     suspend fun saveQuickEntryCorrection(keyword: String, categoryName: String) {

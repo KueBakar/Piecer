@@ -23,6 +23,8 @@ import com.piecer.app.util.HomeInsight
 import com.piecer.app.util.InsightEngine
 import com.piecer.app.util.PieceBalanceSummary
 import com.piecer.app.util.PieceCalculator
+import com.piecer.app.util.WrappedBannerPolicy
+import com.piecer.app.util.WrappedBannerSpec
 import com.piecer.app.util.calculateBolehJajanHariIni
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -68,7 +70,8 @@ data class HomeUiState(
     val piecesEnabled: Boolean = false,
     val pieceSummaries: List<PieceBalanceSummary> = emptyList(),
     val lowestPieces: List<PieceBalanceSummary> = emptyList(),
-    val insights: List<HomeInsight> = emptyList()
+    val insights: List<HomeInsight> = emptyList(),
+    val wrappedBanner: WrappedBannerSpec? = null
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -221,9 +224,19 @@ class HomeViewModel @Inject constructor(
 
     val uiState: StateFlow<HomeUiState> = combine(
         baseDataFlow,
-        settingsRepository.settingsFlow.map { it.isBalanceHidden to it.piecesEnabled }.distinctUntilChanged()
-    ) { state, (hidden, piecesEnabled) ->
-        state.copy(isBalanceHidden = hidden, piecesEnabled = piecesEnabled)
+        settingsRepository.settingsFlow
+    ) { state, settings ->
+        val banner = WrappedBannerPolicy.selectBanner(
+            nowMillis = System.currentTimeMillis(),
+            cycleStartDay = settings.cycleStartDay,
+            dismissedKeys = settings.dismissedWrappedBannerKeys,
+            hasAnyTransaction = state.hasAnyTransaction
+        )
+        state.copy(
+            isBalanceHidden = settings.isBalanceHidden,
+            piecesEnabled = settings.piecesEnabled,
+            wrappedBanner = banner
+        )
     }
         .flowOn(Dispatchers.Default)
         .stateIn(
@@ -231,6 +244,12 @@ class HomeViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(5_000L),
             initialValue = HomeUiState()
         )
+
+    fun dismissWrappedBanner(periodKey: String) {
+        viewModelScope.launch {
+            settingsRepository.dismissWrappedBanner(periodKey)
+        }
+    }
 
     fun toggleBalanceVisibility() {
         viewModelScope.launch {

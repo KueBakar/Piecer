@@ -22,7 +22,9 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -66,7 +68,7 @@ fun HomeScreen(
     onEditTransaction: (Long) -> Unit,
     onOpenBudgets: () -> Unit,
     onOpenPieces: () -> Unit = {},
-    onOpenWrapped: () -> Unit = {},
+    onOpenWrapped: (com.piecer.app.util.WrappedBannerSpec?) -> Unit = {},
     availableUpdateVersion: String? = null,
     onOpenUpdateDialog: () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
@@ -118,30 +120,49 @@ fun HomeScreen(
                 }
             }
         }
-        if (uiState.remainingDaysInMonth <= 1 && uiState.hasAnyTransaction) {
+        uiState.wrappedBanner?.let { banner ->
             item {
+                val title = if (banner.isAnnual) {
+                    stringResource(id = R.string.wrapped_home_banner_annual_title, banner.year)
+                } else {
+                    stringResource(id = R.string.wrapped_home_banner_cycle_title)
+                }
+                val desc = if (banner.isAnnual) {
+                    stringResource(id = R.string.wrapped_home_banner_annual_desc)
+                } else {
+                    stringResource(id = R.string.wrapped_home_banner_cycle_desc)
+                }
                 androidx.compose.material3.Surface(
-                    onClick = onOpenWrapped,
+                    onClick = { onOpenWrapped(banner) },
                     shape = MaterialTheme.shapes.large,
                     color = colorScheme.surface
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(spacing.md),
+                            .padding(start = spacing.md, top = spacing.sm, bottom = spacing.sm, end = spacing.xs),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = stringResource(id = R.string.wrapped_home_banner_title),
+                                text = title,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = com.piecer.app.ui.theme.Mint
                             )
                             Text(
-                                text = stringResource(id = R.string.wrapped_home_banner_desc),
+                                text = desc,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant
+                            )
+                        }
+                        androidx.compose.material3.IconButton(
+                            onClick = { viewModel.dismissWrappedBanner(banner.periodKey) }
+                        ) {
+                            androidx.compose.material3.Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(id = R.string.wrapped_home_banner_dismiss),
+                                tint = colorScheme.onSurfaceVariant
                             )
                         }
                     }

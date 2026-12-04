@@ -1,6 +1,13 @@
 package com.piecer.app.ui.screens.wrapped
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -31,6 +38,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,8 +57,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -64,6 +74,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -84,11 +96,9 @@ import com.piecer.app.util.DateUtils
 import com.piecer.app.util.StoryPlaybackState
 import com.piecer.app.util.StoryTimeline
 import com.piecer.app.util.WrappedCardKind
-import com.piecer.app.util.WrappedCardShareContent
 import com.piecer.app.util.WrappedPeriodMode
-import com.piecer.app.util.WrappedShareHelper
 import com.piecer.app.util.WrappedSummary
-import com.piecer.app.util.formatRupiah
+import kotlinx.coroutines.launch
 
 private const val ADAPTIVE_SAMPLE_WINDOW_NS = 400_000_000L
 private const val LIGHT_MODE_FRAME_THRESHOLD_NS = 22_000_000L
@@ -290,19 +300,31 @@ private fun WrappedPrePlayScreen(
                                     color = colors.mint
                                 )
                                 Canvas(modifier = Modifier.size(32.dp)) {
-                                    val r = size.minDimension / 2.2f
+                                    val r = size.minDimension / 2.14f
+                                    val mainCenter = androidx.compose.ui.geometry.Offset(
+                                        x = size.width / 2f - 0.07f * r,
+                                        y = size.height / 2f + 0.07f * r
+                                    )
+                                    val sliceR = 0.94f * r
+                                    val sliceCenter = androidx.compose.ui.geometry.Offset(
+                                        x = mainCenter.x + 0.20f * r,
+                                        y = mainCenter.y - 0.20f * r
+                                    )
                                     drawArc(
                                         color = White,
                                         startAngle = 0f,
                                         sweepAngle = 270f,
-                                        useCenter = true
+                                        useCenter = true,
+                                        topLeft = androidx.compose.ui.geometry.Offset(mainCenter.x - r, mainCenter.y - r),
+                                        size = androidx.compose.ui.geometry.Size(2f * r, 2f * r)
                                     )
                                     drawArc(
-                                        color = colors.mint,
+                                        color = White,
                                         startAngle = -90f,
                                         sweepAngle = 90f,
                                         useCenter = true,
-                                        topLeft = androidx.compose.ui.geometry.Offset(r * 0.25f, -r * 0.1f)
+                                        topLeft = androidx.compose.ui.geometry.Offset(sliceCenter.x - sliceR, sliceCenter.y - sliceR),
+                                        size = androidx.compose.ui.geometry.Size(2f * sliceR, 2f * sliceR)
                                     )
                                 }
                             }
@@ -404,6 +426,7 @@ private fun WrappedStoryPlayer(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
 
     var playbackState by remember(summary) {
         mutableStateOf(StoryTimeline.initialState(summary))
@@ -414,8 +437,13 @@ private fun WrappedStoryPlayer(
     var hintDismissed by rememberSaveable { mutableStateOf(false) }
     var lightMode by remember { mutableStateOf(false) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var isSharing by remember { mutableStateOf(false) }
+    var shareCurrent by remember { mutableIntStateOf(0) }
+    var shareTotal by remember { mutableIntStateOf(0) }
+    var navigateForward by remember { mutableStateOf(true) }
 
     val shareChooserTitle = stringResource(id = R.string.wrapped_share_chooser)
+    val shareAllChooserTitle = stringResource(id = R.string.wrapped_share_all_chooser)
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -445,7 +473,52 @@ private fun WrappedStoryPlayer(
         }
     }
 
-    val effectivePaused = isHoldPaused || isMenuOpen || !isAppResumed
+    val effectivePaused = isHoldPaused || isMenuOpen || isSharing || !isAppResumed
+
+    val triggerShareSingle: (WrappedCardKind) -> Unit = { kind ->
+        if (!isSharing) {
+            isSharing = true
+            shareCurrent = 1
+            shareTotal = 1
+            scope.launch {
+                try {
+                    StoryShareRenderer.shareSingleCard(
+                        context = context,
+                        kind = kind,
+                        summary = summary,
+                        hideAmounts = hideAmounts,
+                        chooserTitle = shareChooserTitle
+                    )
+                } finally {
+                    isSharing = false
+                }
+            }
+        }
+    }
+
+    val triggerShareAll: () -> Unit = {
+        if (!isSharing) {
+            isSharing = true
+            shareCurrent = 0
+            shareTotal = playbackState.cards.size
+            scope.launch {
+                try {
+                    StoryShareRenderer.shareAllCards(
+                        context = context,
+                        summary = summary,
+                        hideAmounts = hideAmounts,
+                        chooserTitle = shareAllChooserTitle,
+                        onProgress = { cur, tot ->
+                            shareCurrent = cur
+                            shareTotal = tot
+                        }
+                    )
+                } finally {
+                    isSharing = false
+                }
+            }
+        }
+    }
 
     LaunchedEffect(playbackState.cards, effectivePaused, reduceMotion) {
         var prevNanos = withFrameNanos { it }
@@ -461,6 +534,7 @@ private fun WrappedStoryPlayer(
                     reduceMotion = false
                 )
                 if (nextState.currentIndex != prevIdx) {
+                    navigateForward = true
                     hintDismissed = true
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
@@ -511,8 +585,10 @@ private fun WrappedStoryPlayer(
                         val width = size.width.toFloat().coerceAtLeast(1f)
                         val prevIdx = playbackState.currentIndex
                         playbackState = if (offset.x < width * 0.35f) {
+                            navigateForward = false
                             StoryTimeline.previous(playbackState)
                         } else {
+                            navigateForward = true
                             if (playbackState.currentIndex == cards.lastIndex) {
                                 onClose()
                                 playbackState
@@ -625,17 +701,20 @@ private fun WrappedStoryPlayer(
                                     },
                                     onClick = {
                                         isMenuOpen = false
-                                        val shareCard = buildShareContentForCard(
-                                            kind = currentCard.kind,
-                                            summary = summary,
-                                            hideAmounts = hideAmounts
+                                        triggerShareSingle(currentCard.kind)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(id = R.string.wrapped_share_all)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Share,
+                                            contentDescription = null
                                         )
-                                        WrappedShareHelper.shareCard(
-                                            context = context,
-                                            card = shareCard,
-                                            periodLabel = summary.periodLabel,
-                                            shareChooserTitle = shareChooserTitle
-                                        )
+                                    },
+                                    onClick = {
+                                        isMenuOpen = false
+                                        triggerShareAll()
                                     }
                                 )
                             }
@@ -657,21 +736,74 @@ private fun WrappedStoryPlayer(
                     .fillMaxWidth()
                     .weight(1f)
             ) {
-                StoryCardContent(
-                    kind = currentCard.kind,
-                    summary = summary,
-                    accentColor = accentColor,
-                    hideAmounts = hideAmounts,
-                    reduceMotion = reduceMotion,
-                    lightMode = lightMode
-                )
+                AnimatedContent(
+                    targetState = currentCard.kind,
+                    transitionSpec = {
+                        if (reduceMotion) {
+                            fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                        } else {
+                            val dir = if (navigateForward) 1 else -1
+                            (fadeIn(tween(200)) + slideInHorizontally(tween(200)) { dir * (it / 12) })
+                                .togetherWith(fadeOut(tween(200)) + slideOutHorizontally(tween(200)) { -dir * (it / 12) })
+                        }
+                    },
+                    label = "storyCardTransition"
+                ) { targetKind ->
+                    StoryCardContent(
+                        kind = targetKind,
+                        summary = summary,
+                        accentColor = storyAccentFor(targetKind),
+                        hideAmounts = hideAmounts,
+                        reduceMotion = reduceMotion,
+                        lightMode = lightMode,
+                        onShareAll = triggerShareAll,
+                        onReplay = {
+                            navigateForward = false
+                            playbackState = StoryTimeline.initialState(summary)
+                        }
+                    )
+                }
+            }
+
+            // Tombol pil putih "Bagikan story ini" di bawah tiap kartu
+            if (!isHoldPaused && currentCard.kind != WrappedCardKind.CLOSING) {
+                val shareThisLabel = stringResource(id = R.string.wrapped_share_this_story)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Button(
+                        onClick = { triggerShareSingle(currentCard.kind) },
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = White,
+                            contentColor = Ink
+                        ),
+                        modifier = Modifier
+                            .height(40.dp)
+                            .semantics { contentDescription = shareThisLabel }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = shareThisLabel,
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                }
             }
 
             // Petunjuk "Ketuk untuk lanjut" sekali saja di kartu pertama
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(40.dp)
+                    .height(32.dp)
                     .graphicsLayer {
                         alpha = if (!isHoldPaused && playbackState.currentIndex == 0 && !hintDismissed) 1f else 0f
                     },
@@ -684,70 +816,40 @@ private fun WrappedStoryPlayer(
                 )
             }
         }
-    }
-}
 
-private fun buildShareContentForCard(
-    kind: WrappedCardKind,
-    summary: WrappedSummary,
-    hideAmounts: Boolean
-): WrappedCardShareContent {
-    val masked = "Rp••••"
-    return when (kind) {
-        WrappedCardKind.INTRO -> WrappedCardShareContent(
-            eyebrow = "REKAP PIECER",
-            title = "Rekap ${summary.periodLabel} kamu",
-            bigValue = "${summary.transactionCount} transaksi",
-            subtitle = "Catatan keuangan periode ${summary.periodLabel}",
-            isClosingCard = true
-        )
-        WrappedCardKind.TOTAL_EXPENSE -> WrappedCardShareContent(
-            eyebrow = "TOTAL PENGELUARAN",
-            title = "Kamu mengeluarkan",
-            bigValue = if (hideAmounts) masked else formatRupiah(summary.totalExpense),
-            subtitle = if (hideAmounts) "${summary.periodDays} hari periode ini" else "Rata-rata ${formatRupiah(summary.averageDailyExpense)} per hari"
-        )
-        WrappedCardKind.TOP_CATEGORIES -> WrappedCardShareContent(
-            eyebrow = "KATEGORI TERATAS",
-            title = "Paling sering di",
-            bigValue = summary.topCategoryName ?: "-",
-            subtitle = "${summary.topCategoryPercent}% dari total pengeluaran"
-        )
-        WrappedCardKind.MONEY_DONUT -> WrappedCardShareContent(
-            eyebrow = "POTONGAN UANGMU",
-            title = "Komposisi pengeluaran",
-            bigValue = if (hideAmounts) "${summary.topCategoryPercent}%" else formatRupiah(summary.donutData.totalExpense),
-            subtitle = summary.topCategoryName ?: ""
-        )
-        WrappedCardKind.PEAK_DAY_OF_WEEK -> {
-            val peak = summary.dayOfWeekAverages.firstOrNull { it.isPeak }
-            WrappedCardShareContent(
-                eyebrow = "HARI PALING BOROS",
-                title = peak?.fullName ?: "-",
-                bigValue = if (hideAmounts || peak == null) masked else formatRupiah(peak.averageExpense),
-                subtitle = "Rata-rata pengeluaran harian tertinggi"
-            )
+        if (isSharing) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Ink.copy(alpha = 0.55f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Charcoal
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = White,
+                            strokeWidth = 2.dp
+                        )
+                        Text(
+                            text = stringResource(
+                                id = R.string.wrapped_sharing_progress,
+                                shareCurrent.coerceAtLeast(1),
+                                shareTotal.coerceAtLeast(1)
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = White
+                        )
+                    }
+                }
+            }
         }
-        WrappedCardKind.LARGEST_EXPENSE -> {
-            val largest = summary.largestExpense
-            WrappedCardShareContent(
-                eyebrow = "PENGELUARAN TERBESAR",
-                title = largest?.categoryName ?: "-",
-                bigValue = if (hideAmounts || largest == null) masked else formatRupiah(largest.amount),
-                subtitle = largest?.let { DateUtils.formatDate(it.dateMillis) } ?: ""
-            )
-        }
-        WrappedCardKind.INCOME_SAVINGS -> WrappedCardShareContent(
-            eyebrow = "PEMASUKAN & TABUNGAN",
-            title = "Rasio tabungan",
-            bigValue = "${summary.savingsRatioPercent}%",
-            subtitle = "Persentase pemasukan yang disisihkan"
-        )
-        WrappedCardKind.RECORDING_HABITS -> WrappedCardShareContent(
-            eyebrow = "KEBIASAAN MENCATAT",
-            title = "Streak terpanjang",
-            bigValue = "${summary.recordingStreakDays} hari",
-            subtitle = "${summary.recordingDaysCount} hari aktif mencatat"
-        )
     }
 }

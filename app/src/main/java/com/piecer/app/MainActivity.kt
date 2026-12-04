@@ -740,7 +740,12 @@ fun PiecerApp(
                     onEditTransaction = openEditTransaction,
                     onOpenBudgets = { safeNavigateRoute(PiecerRoutes.BUDGETS, null) },
                     onOpenPieces = { safeNavigateRoute(PiecerRoutes.PIECES, null) },
-                    onOpenWrapped = { safeNavigateRoute(PiecerRoutes.WRAPPED, null) },
+                    onOpenWrapped = { banner ->
+                        if (banner != null) {
+                            wrappedViewModel.openPeriod(banner.mode, banner.year, banner.monthZeroBased)
+                        }
+                        safeNavigateRoute(PiecerRoutes.WRAPPED, null)
+                    },
                     availableUpdateVersion = availableUpdateVersion,
                     onOpenUpdateDialog = onOpenUpdateDialog,
                     listState = homeListState

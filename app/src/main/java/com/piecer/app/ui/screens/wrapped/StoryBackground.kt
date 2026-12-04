@@ -166,7 +166,7 @@ fun StoryBackground(
                                 style = stroke
                             )
                             // Irisan kuartal terpisah (gaya ikon PIECER)
-                            val sliceR = r * 0.92f
+                            val sliceR = r * 0.94f
                             val offset = r * 0.20f
                             drawArc(
                                 color = shapeColor,
@@ -185,4 +185,75 @@ fun StoryBackground(
                 }
             }
     )
+}
+
+/**
+ * Fungsi gambar latar Aurora Pie statis untuk digunakan bersama oleh StoryShareRenderer (CanvasDrawScope).
+ */
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAuroraPieStatic(
+    accentColor: Color,
+    strokeWidthPx: Float
+) {
+    val w = size.width
+    val h = size.height
+    val minDim = size.minDimension
+
+    drawRect(color = Ink)
+
+    val glowRadius1 = minDim * 0.75f
+    val glowBrush1 = Brush.radialGradient(
+        colors = listOf(accentColor.copy(alpha = 0.22f), Color.Transparent),
+        center = Offset.Zero,
+        radius = glowRadius1.coerceAtLeast(1f)
+    )
+    translate(left = w * 0.36f, top = h * 0.28f) {
+        drawCircle(brush = glowBrush1, radius = glowRadius1, center = Offset.Zero)
+    }
+
+    val glowRadius2 = minDim * 0.65f
+    val glowBrush2 = Brush.radialGradient(
+        colors = listOf(accentColor.copy(alpha = 0.16f), Color.Transparent),
+        center = Offset.Zero,
+        radius = glowRadius2.coerceAtLeast(1f)
+    )
+    translate(left = w * 0.74f, top = h * 0.74f) {
+        drawCircle(brush = glowBrush2, radius = glowRadius2, center = Offset.Zero)
+    }
+
+    val stroke = Stroke(width = strokeWidthPx)
+    PIE_SHAPES.forEachIndexed { i, spec ->
+        val centerX = w * spec.xFraction
+        val centerY = h * spec.yFraction
+        val r = minDim * spec.radiusFraction
+        val shapeColor = if (i % 2 == 0) accentColor.copy(alpha = spec.alpha) else White.copy(alpha = spec.alpha)
+        rotate(degrees = spec.initialAngle, pivot = Offset(centerX, centerY)) {
+            drawArc(
+                color = shapeColor,
+                startAngle = 0f,
+                sweepAngle = 270f,
+                useCenter = true,
+                topLeft = Offset(centerX - r, centerY - r),
+                size = Size(r * 2f, r * 2f),
+                style = stroke
+            )
+            val sliceR = r * 0.94f
+            val offset = r * 0.20f
+            drawArc(
+                color = shapeColor,
+                startAngle = -90f,
+                sweepAngle = 90f,
+                useCenter = true,
+                topLeft = Offset(centerX + offset - sliceR, centerY - offset - sliceR),
+                size = Size(sliceR * 2f, sliceR * 2f),
+                style = stroke
+            )
+        }
+    }
+
+    val vignetteBrush = Brush.radialGradient(
+        colors = listOf(Color.Transparent, Ink.copy(alpha = 0.65f)),
+        center = Offset(w * 0.5f, h * 0.5f),
+        radius = (size.maxDimension * 0.78f).coerceAtLeast(1f)
+    )
+    drawRect(brush = vignetteBrush)
 }

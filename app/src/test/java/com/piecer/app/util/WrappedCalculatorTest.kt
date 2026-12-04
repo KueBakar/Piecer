@@ -165,7 +165,7 @@ class WrappedCalculatorTest {
         assertTrue(sample.summary.totalExpense > 0L)
         assertTrue(sample.summary.totalIncome > 0L)
         assertTrue(sample.summary.topCategories.isNotEmpty())
-        assertEquals(8, StoryTimeline.buildCards(sample.summary).size)
+        assertEquals(10, StoryTimeline.buildCards(sample.summary).size)
     }
 
     private fun calendarMillis(year: Int, month: Int, day: Int, hour: Int): Long {

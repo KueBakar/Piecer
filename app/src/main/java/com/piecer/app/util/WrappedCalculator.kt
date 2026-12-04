@@ -1,5 +1,6 @@
 package com.piecer.app.util
 
+import com.piecer.app.data.local.entity.BudgetEntity
 import com.piecer.app.data.local.entity.CategoryEntity
 import com.piecer.app.data.local.entity.TransactionEntity
 import com.piecer.app.data.local.entity.TransactionType
@@ -37,7 +38,9 @@ data class WrappedSummary(
     val donutData: DonutChartData = DonutChartData(emptyList(), 0L, 0f),
     val dayOfWeekAverages: List<DayOfWeekExpense> = emptyList(),
     val largestExpense: LargestExpenseInfo? = null,
-    val heatmapDays: List<HeatmapDay> = emptyList()
+    val heatmapDays: List<HeatmapDay> = emptyList(),
+    val moneyPersonality: MoneyPersonalityResult? = null,
+    val annualOverview: AnnualOverviewData? = null
 )
 
 object WrappedCalculator {
@@ -51,7 +54,8 @@ object WrappedCalculator {
         cycleStartDay: Int,
         nowMillis: Long,
         periodLabel: String,
-        zoneId: ZoneId = ZoneId.systemDefault()
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        budgets: List<BudgetEntity> = emptyList()
     ): WrappedSummary {
         // Transaksi terjadwal (masa depan) dan transfer tidak ikut terhitung.
         val effectiveTxs = DateUtils.effectiveTransactions(transactions, nowMillis, zoneId)
@@ -152,6 +156,31 @@ object WrappedCalculator {
             endDate = endDate,
             zoneId = zoneId
         )
+        val moneyPersonality = MoneyPersonalityCalculator.evaluate(
+            expenses = expenses,
+            categories = categoryMap,
+            budgets = budgets,
+            mode = mode,
+            totalExpense = totalExpense,
+            totalIncome = totalIncome,
+            savingsRatioPercent = savingsRatioPercent,
+            recordingDaysCount = recordingDaysCount,
+            recordingStreakDays = streak,
+            favoriteCategoryName = topCat?.categoryName
+        )
+        val annualOverview = if (mode == WrappedPeriodMode.YEAR) {
+            val prevYearExpenses = prevPeriodTxs.filter { it.type == TransactionType.EXPENSE }
+            AnnualOverviewCalculator.calculate(
+                year = year,
+                expenses = expenses,
+                incomes = incomes,
+                prevYearExpenses = prevYearExpenses,
+                categories = categoryMap,
+                zoneId = zoneId
+            )
+        } else {
+            null
+        }
 
         return WrappedSummary(
             periodLabel = periodLabel,
@@ -176,7 +205,9 @@ object WrappedCalculator {
             donutData = donutData,
             dayOfWeekAverages = dayOfWeekAverages,
             largestExpense = largestExpense,
-            heatmapDays = heatmapDays
+            heatmapDays = heatmapDays,
+            moneyPersonality = moneyPersonality,
+            annualOverview = annualOverview
         )
     }
 
