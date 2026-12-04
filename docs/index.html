@@ -1,130 +1,1213 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="id">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PIECER — Datamu tinggal di HP-mu</title>
-  <style>
-    :root {
-      --bg: #0D0D0F;
-      --surface: #1C1C1E;
-      --surface-alt: #2C2C2E;
-      --text: #F4F4F5;
-      --muted: #8E8E93;
-      --border: #2C2C2E;
-      --accent: #34D399;
-      --btn-bg: #FFFFFF;
-      --btn-text: #0D0D0F;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.6;
-      padding: 24px 16px 64px;
-    }
-    .container { max-width: 760px; margin: 0 auto; }
-    header {
-      padding: 40px 24px;
-      background: var(--surface);
-      border-radius: 24px;
-      text-align: center;
-      margin-bottom: 24px;
-    }
-    .badge {
-      display: inline-block;
-      padding: 4px 12px;
-      border-radius: 999px;
-      background: var(--surface-alt);
-      color: var(--accent);
-      font-size: 0.85rem;
-      font-weight: 600;
-      margin-bottom: 12px;
-    }
-    h1 { font-size: 2.25rem; letter-spacing: -0.02em; margin-bottom: 8px; }
-    .slogan { color: var(--muted); font-size: 1.1rem; margin-bottom: 24px; }
-    .cta {
-      display: inline-block;
-      background: var(--btn-bg);
-      color: var(--btn-text);
-      text-decoration: none;
-      font-weight: 600;
-      padding: 14px 28px;
-      border-radius: 16px;
-      transition: opacity 0.15s ease;
-    }
-    .cta:hover { opacity: 0.9; }
-    .cta-note { margin-top: 12px; font-size: 0.85rem; color: var(--muted); }
-    .card {
-      background: var(--surface);
-      border-radius: 24px;
-      padding: 24px;
-      margin-bottom: 20px;
-    }
-    h2 { font-size: 1.25rem; margin-bottom: 14px; }
-    ul, ol { padding-left: 20px; color: var(--text); }
-    li { margin-bottom: 8px; }
-    .muted { color: var(--muted); }
-    footer {
-      text-align: center;
-      margin-top: 32px;
-      color: var(--muted);
-      font-size: 0.9rem;
-    }
-    footer a { color: var(--text); text-decoration: underline; }
-    @media (max-width: 540px) {
-      header { padding: 28px 16px; }
-      h1 { font-size: 1.85rem; }
-      .card { padding: 20px; }
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PIECER — Pencatat keuangan Android gratis, offline-first, tanpa iklan</title>
+<meta name="description" content="PIECER adalah pencatat keuangan Android yang gratis sepenuhnya. Tanpa akun, tanpa iklan, tanpa server. Datamu tinggal di HP-mu.">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0D0D0F" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F4F4F5" media="(prefers-color-scheme: light)">
+<meta property="og:type" content="website">
+<meta property="og:title" content="PIECER — Datamu tinggal di HP-mu">
+<meta property="og:description" content="Gratis sepenuhnya, tanpa akun, tanpa iklan, tanpa server. Ketik “geprek 10k parkir 2k pakai gopay” dan PIECER mencatatnya.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="icon" type="image/png" sizes="512x512" href="favicon.png">
+<link rel="apple-touch-icon" href="favicon.png">
+
+<style>
+@font-face{font-family:"Plus Jakarta Sans";font-weight:400;font-style:normal;font-display:swap;src:url("fonts/plus_jakarta_sans_regular.ttf") format("truetype")}
+@font-face{font-family:"Plus Jakarta Sans";font-weight:500;font-style:normal;font-display:swap;src:url("fonts/plus_jakarta_sans_medium.ttf") format("truetype")}
+@font-face{font-family:"Plus Jakarta Sans";font-weight:600;font-style:normal;font-display:swap;src:url("fonts/plus_jakarta_sans_semibold.ttf") format("truetype")}
+@font-face{font-family:"Plus Jakarta Sans";font-weight:700;font-style:normal;font-display:swap;src:url("fonts/plus_jakarta_sans_bold.ttf") format("truetype")}
+@font-face{font-family:"Plus Jakarta Sans";font-weight:800;font-style:normal;font-display:swap;src:url("fonts/plus_jakarta_sans_extrabold.ttf") format("truetype")}
+
+:root{
+  /* Palet inti PIECER (Color.kt) */
+  --ink:#0D0D0F;
+  --charcoal:#1C1C1E;
+  --graphite:#2C2C2E;
+  --snow:#F4F4F5;
+  --white:#FFFFFF;
+  --mist:#E4E4E7;
+  --stone:#8E8E93;
+
+  /* Aksen makna uang & Rekap */
+  --mint:#34D399;
+  --coral:#F87171;
+  --amber:#FBBF24;
+  --sky:#7DD3FC;
+  --lilac:#C4B5FD;
+
+  /* Token tema (default: gelap, selaras dengan prefers-color-scheme) */
+  --bg:var(--ink);
+  --surface:var(--charcoal);
+  --surface-alt:var(--graphite);
+  --card-dark:var(--ink);
+  --card-dark-fg:var(--snow);
+  --card-dark-border:var(--graphite);
+  --line:var(--graphite);
+  --text:var(--snow);
+  --muted:#A1A1AA;
+  --btn-bg:var(--white);
+  --btn-fg:var(--ink);
+  --pos:var(--mint);
+  --neg:var(--coral);
+  --focus:var(--mint);
+  --shadow:0 20px 50px -24px rgba(0,0,0,.75);
+  --shadow-sm:0 8px 24px -12px rgba(0,0,0,.55);
+
+  /* Token layar ponsel (konsisten dengan app dark mode) */
+  --p-bg:#0D0D0F;
+  --p-card:#1C1C1E;
+  --p-line:#2C2C2E;
+  --p-text:#F4F4F5;
+  --p-mut:#8E8E93;
+
+  /* Bentuk (Shape.kt) */
+  --r-sm:12px;
+  --r-md:16px;
+  --r-lg:24px;
+  --r-xl:28px;
+
+  --font:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --wrap:1180px;
+  --ease:cubic-bezier(.22,1,.36,1);
+  color-scheme:dark light;
+}
+
+@media (prefers-color-scheme:light){
+  :root:not([data-theme="dark"]){
+    --bg:var(--snow);
+    --surface:var(--white);
+    --surface-alt:#ECECEF;
+    --card-dark:var(--charcoal);
+    --card-dark-fg:var(--white);
+    --card-dark-border:var(--graphite);
+    --line:var(--mist);
+    --text:var(--ink);
+    --muted:#52525B;
+    --btn-bg:var(--ink);
+    --btn-fg:var(--white);
+    --pos:#059669;
+    --neg:#DC2626;
+    --focus:#059669;
+    --shadow:0 24px 60px -28px rgba(13,13,15,.16);
+    --shadow-sm:0 8px 24px -12px rgba(13,13,15,.08);
+  }
+}
+
+:root[data-theme="light"]{
+  --bg:var(--snow);
+  --surface:var(--white);
+  --surface-alt:#ECECEF;
+  --card-dark:var(--charcoal);
+  --card-dark-fg:var(--white);
+  --card-dark-border:var(--graphite);
+  --line:var(--mist);
+  --text:var(--ink);
+  --muted:#52525B;
+  --btn-bg:var(--ink);
+  --btn-fg:var(--white);
+  --pos:#059669;
+  --neg:#DC2626;
+  --focus:#059669;
+  --shadow:0 24px 60px -28px rgba(13,13,15,.16);
+  --shadow-sm:0 8px 24px -12px rgba(13,13,15,.08);
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font-family:var(--font);
+  font-size:1.0625rem;
+  line-height:1.65;
+  -webkit-font-smoothing:antialiased;
+  overflow-x:hidden;
+  transition:background-color .35s var(--ease),color .35s var(--ease);
+}
+img,svg{display:block;max-width:100%}
+a{color:inherit}
+button{font-family:inherit}
+:focus-visible{outline:2.5px solid var(--focus);outline-offset:3px;border-radius:8px}
+.wrap{max-width:var(--wrap);margin-inline:auto;padding-inline:clamp(20px,5vw,48px)}
+
+.skip{position:absolute;left:12px;top:-60px;background:var(--btn-bg);color:var(--btn-fg);padding:10px 14px;border-radius:var(--r-sm);z-index:60;font-weight:600;text-decoration:none}
+.skip:focus{top:12px}
+
+/* Scroll progress bar */
+.scroll-progress{
+  position:fixed;top:0;left:0;right:0;height:2.5px;z-index:50;
+  background:linear-gradient(90deg,var(--mint),var(--sky));
+  transform-origin:0 50%;transform:scaleX(0);pointer-events:none;
+}
+
+/* Typography */
+h1,h2,h3{font-weight:800;letter-spacing:-.03em;line-height:1.06;margin:0;text-wrap:balance}
+h1{font-size:clamp(2.55rem,6.2vw,4.75rem);letter-spacing:-.04em;line-height:1.01}
+h2{font-size:clamp(1.85rem,3.6vw,2.85rem)}
+h3{font-size:1.1875rem;letter-spacing:-.015em;line-height:1.25}
+p{margin:0}
+.lead{font-size:clamp(1.0625rem,1.5vw,1.225rem);color:var(--muted);max-width:36em}
+.text{color:var(--muted);max-width:36em}
+.text + .text{margin-top:14px}
+.fine{font-size:.875rem;color:var(--muted);max-width:38em}
+.fine a{text-underline-offset:3px}
+.num{font-variant-numeric:tabular-nums}
+
+/* Eyebrow pill */
+.pill{
+  display:inline-flex;align-items:center;gap:8px;
+  padding:7px 14px;border-radius:999px;
+  background:var(--surface);border:1px solid var(--line);
+  font-size:.8125rem;font-weight:600;color:var(--text);
+  box-shadow:var(--shadow-sm);
+}
+.pill .dot{
+  width:8px;height:8px;border-radius:50%;background:var(--mint);
+  box-shadow:0 0 0 0 rgba(52,211,153,.55);
+  animation:pulseDot 2.4s infinite;
+}
+@keyframes pulseDot{
+  0%{box-shadow:0 0 0 0 rgba(52,211,153,.55)}
+  70%{box-shadow:0 0 0 8px rgba(52,211,153,0)}
+  100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}
+}
+
+/* Buttons (Shape.medium = 16px) */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:10px;
+  background:var(--btn-bg);color:var(--btn-fg);
+  font:700 1rem/1 var(--font);
+  padding:17px 26px;border-radius:var(--r-md);
+  text-decoration:none;border:0;cursor:pointer;
+  box-shadow:var(--shadow-sm);
+  transition:transform .22s var(--ease),opacity .2s ease,box-shadow .22s var(--ease);
+}
+.btn:hover{transform:translateY(-2px);opacity:.94;box-shadow:var(--shadow)}
+.btn:active{transform:translateY(0) scale(.98)}
+.btn-sm{padding:11px 16px;font-size:.9rem;border-radius:var(--r-sm)}
+.btn-ghost{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  background:var(--surface);color:var(--text);border:1px solid var(--line);
+  font:600 .95rem/1 var(--font);padding:16px 22px;border-radius:var(--r-md);
+  text-decoration:none;cursor:pointer;
+  transition:transform .22s var(--ease),border-color .2s ease,background-color .2s ease;
+}
+.btn-ghost:hover{transform:translateY(-2px);border-color:var(--stone)}
+.btn-ghost:active{transform:scale(.98)}
+
+/* Header */
+.top{
+  position:sticky;top:0;z-index:30;
+  background:color-mix(in srgb,var(--bg) 84%,transparent);
+  border-bottom:1px solid var(--line);
+  backdrop-filter:saturate(1.4) blur(14px);
+  -webkit-backdrop-filter:saturate(1.4) blur(14px);
+  transition:background-color .35s var(--ease),border-color .35s var(--ease);
+}
+.top-in{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:68px}
+.brand{display:inline-flex;align-items:center;gap:11px;text-decoration:none;font-weight:800;letter-spacing:.01em;font-size:1.1875rem}
+.brand-badge{
+  width:32px;height:32px;border-radius:9px;
+  background:var(--btn-bg);color:var(--btn-fg);
+  display:grid;place-items:center;
+  transition:transform .3s var(--ease);
+}
+.brand:hover .brand-badge{transform:rotate(-8deg) scale(1.06)}
+.mark{width:19px;height:19px;fill:currentColor}
+.top nav{display:flex;gap:26px;margin-left:auto}
+.top nav a{text-decoration:none;color:var(--muted);font-weight:600;font-size:.9375rem;transition:color .2s ease}
+.top nav a:hover{color:var(--text)}
+.top-actions{display:flex;align-items:center;gap:10px}
+.theme-btn{
+  width:40px;height:40px;border-radius:var(--r-sm);
+  background:var(--surface);border:1px solid var(--line);color:var(--text);
+  display:grid;place-items:center;cursor:pointer;
+  transition:transform .2s var(--ease),border-color .2s ease;
+}
+.theme-btn:hover{border-color:var(--stone);transform:translateY(-1px)}
+.theme-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media (max-width:800px){.top nav{display:none}}
+
+/* Bento Cards (PiecerCard.kt: Light & Dark variants, 24px radius, 1px border) */
+.bento{
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:var(--r-lg);
+  padding:clamp(22px,3vw,32px);
+  box-shadow:var(--shadow-sm);
+  transition:transform .35s var(--ease),border-color .25s ease,box-shadow .35s var(--ease),background-color .35s var(--ease);
+}
+.bento.dark{
+  background:var(--card-dark);
+  color:var(--card-dark-fg);
+  border-color:var(--card-dark-border);
+}
+.bento.dark .muted{color:#A1A1AA}
+.bento.interactive:hover{transform:translateY(-4px);box-shadow:var(--shadow);border-color:color-mix(in srgb,var(--stone) 50%,var(--line))}
+
+/* Hero */
+.hero{padding-block:clamp(42px,7vw,92px) clamp(56px,8vw,108px);position:relative}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:clamp(36px,6vw,84px);align-items:center}
+.hero-copy h1{margin-top:20px}
+.hero-copy .lead{margin-top:22px}
+.cta{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin-top:32px}
+.hero-copy .fine{margin-top:18px}
+.hero-stats{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;
+  margin-top:34px;max-width:480px;
+}
+.hstat{
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);
+  padding:13px 14px;
+}
+.hstat b{display:block;font-size:1rem;font-weight:800;letter-spacing:-.02em}
+.hstat span{display:block;font-size:.78rem;color:var(--muted);margin-top:2px}
+@media (max-width:920px){.hero-grid{grid-template-columns:1fr}.hero-stats{max-width:none}}
+@media (max-width:480px){.hero-stats{grid-template-columns:1fr}}
+
+/* Hero entrance animation */
+.hero-anim{opacity:0;transform:translateY(18px);animation:heroIn .7s var(--ease) forwards}
+.hero-anim.d1{animation-delay:.06s}
+.hero-anim.d2{animation-delay:.14s}
+.hero-anim.d3{animation-delay:.22s}
+.hero-anim.d4{animation-delay:.3s}
+.hero-anim.d5{animation-delay:.38s}
+@keyframes heroIn{to{opacity:1;transform:none}}
+
+/* Phone Stage */
+.phone-stage{position:relative;perspective:1200px}
+.phone-glow{
+  position:absolute;inset:8% 10%;border-radius:50%;
+  background:radial-gradient(circle at 50% 45%,rgba(52,211,153,.20),rgba(125,211,252,.08) 50%,transparent 75%);
+  filter:blur(32px);pointer-events:none;z-index:0;
+}
+.phone{
+  position:relative;z-index:1;
+  width:min(100%,332px);margin-inline:auto;
+  background:#09090B;border:1.5px solid #2E2E32;
+  border-radius:44px;padding:10px;
+  box-shadow:0 32px 70px -20px rgba(0,0,0,.65),0 0 0 1px rgba(255,255,255,.06) inset;
+  transition:transform .45s var(--ease);
+}
+.phone-stage:hover .phone{transform:translateY(-4px) rotateX(1.5deg) rotateY(-1.5deg)}
+.screen{
+  background:var(--p-bg);color:var(--p-text);
+  border-radius:35px;padding:16px 16px 14px;
+  min-height:572px;display:flex;flex-direction:column;
+  font-size:13px;line-height:1.35;overflow:hidden;position:relative;
+}
+.p-status{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:600;color:var(--p-mut);padding:2px 6px 10px}
+.p-pill{width:64px;height:16px;border-radius:999px;background:#18181B;border:1px solid #27272A}
+.p-title{font-weight:800;font-size:19px;letter-spacing:-.02em;margin:4px 0 12px}
+.p-seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--p-card);border:1px solid var(--p-line);border-radius:12px;padding:3px;margin-bottom:12px}
+.p-seg span{text-align:center;padding:7px 0;font-size:11.5px;font-weight:600;color:var(--p-mut);border-radius:9px;transition:background .25s var(--ease),color .25s ease}
+.p-seg span.on{background:var(--snow);color:var(--ink)}
+.p-input{
+  background:var(--p-card);border:1px solid var(--p-line);border-radius:16px;
+  padding:12px 14px;min-height:64px;font-weight:600;font-size:14px;
+  display:flex;align-items:flex-start;gap:10px;
+  transition:border-color .25s ease;
+}
+.p-input:focus-within,.p-input.typing{border-color:rgba(52,211,153,.55)}
+.p-input .typed{flex:1;word-break:break-word}
+.caret{display:inline-block;width:2px;height:1.05em;background:var(--mint);margin-left:2px;vertical-align:-2px;animation:blink 1s steps(1) infinite}
+.mic{flex:none;width:32px;height:32px;border-radius:50%;background:var(--graphite);display:grid;place-items:center;transition:transform .2s ease}
+.mic svg{width:15px;height:15px;fill:none;stroke:var(--p-text);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.p-note{
+  margin-top:10px;font-size:11.5px;color:var(--amber);
+  border:1px solid rgba(251,191,36,.35);background:rgba(251,191,36,.08);
+  border-radius:12px;padding:8px 10px;
+  animation:rise .3s var(--ease) both;
+}
+.results{display:flex;flex-direction:column;gap:9px;margin-top:12px}
+.rc{
+  background:var(--p-card);border:1px solid var(--p-line);border-radius:16px;
+  padding:11px 13px;animation:rise .38s var(--ease) both;
+}
+.rc-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.amt{font-weight:800;font-size:17px;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.amt.out{color:var(--coral)}
+.amt.in{color:var(--mint)}
+.rc-n{color:var(--p-mut);font-size:12px;font-weight:600}
+.rc-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.rc-chips span{font-size:11px;font-weight:600;padding:4px 9px;border-radius:999px;background:var(--graphite);color:var(--p-text)}
+.rc-chips span.todo{background:transparent;border:1px dashed var(--p-mut);color:var(--p-mut)}
+.p-hint{text-align:center;color:var(--p-mut);font-size:11px;margin-top:auto;padding-top:10px}
+.p-save{
+  margin-top:8px;background:var(--snow);color:var(--ink);font-weight:800;
+  text-align:center;padding:12px;border-radius:14px;font-size:13.5px;
+  transition:transform .2s var(--ease),opacity .2s ease;
+}
+.p-save.ready{animation:savePulse 1.6s var(--ease) 1}
+@keyframes savePulse{0%{transform:scale(.97)}50%{transform:scale(1.02)}100%{transform:scale(1)}}
+@keyframes blink{50%{opacity:0}}
+@keyframes rise{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+
+.tryrow{display:flex;flex-wrap:wrap;gap:8px;margin:18px auto 0;max-width:360px;justify-content:center}
+.tryrow p{width:100%;text-align:center;font-size:.8125rem;color:var(--muted);margin-bottom:2px;font-weight:600}
+.chip{
+  font:600 .8125rem/1 var(--font);color:var(--text);
+  background:var(--surface);border:1px solid var(--line);
+  padding:9px 13px;border-radius:999px;cursor:pointer;
+  transition:transform .18s var(--ease),background-color .2s ease,border-color .2s ease,color .2s ease;
+}
+.chip:hover{border-color:var(--stone);transform:translateY(-1px)}
+.chip[aria-pressed="true"]{background:var(--btn-bg);color:var(--btn-fg);border-color:var(--btn-bg)}
+
+/* Sections & Scroll Reveal */
+.block{padding-block:clamp(64px,9vw,116px);border-top:1px solid var(--line)}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(32px,6vw,88px);align-items:center}
+.split.flip > :first-child{order:2}
+@media (max-width:900px){.split{grid-template-columns:1fr}.split.flip > :first-child{order:0}}
+.block h2 + .text{margin-top:18px}
+
+[data-reveal]{opacity:0;transform:translateY(24px);transition:opacity .7s var(--ease),transform .7s var(--ease)}
+[data-reveal="in"]{opacity:1;transform:none}
+
+/* Kamus angka (Bento Grid) */
+.lexicon{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.lex-item{
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);
+  padding:18px 20px;display:flex;flex-direction:column;gap:4px;
+  transition:transform .28s var(--ease),border-color .25s ease,box-shadow .28s var(--ease);
+}
+.lex-item:hover{transform:translateY(-3px);border-color:var(--stone);box-shadow:var(--shadow-sm)}
+.lex-item.dark{background:var(--card-dark);color:var(--card-dark-fg);border-color:var(--card-dark-border)}
+.lex-item dt{font-weight:800;font-size:clamp(1.25rem,2.2vw,1.65rem);letter-spacing:-.025em;line-height:1.15}
+.lex-item dd{margin:0;color:var(--muted);font-size:.9375rem;font-variant-numeric:tabular-nums;font-weight:600}
+.lex-item.dark dd{color:#A1A1AA}
+@media (max-width:520px){.lexicon{grid-template-columns:1fr}}
+
+/* Pieces Interactive Donut */
+.pieces-card{padding:clamp(22px,3.2vw,34px)}
+.pieces{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:clamp(24px,4vw,42px);align-items:center}
+.donut{width:100%;max-width:220px;margin-inline:auto;overflow:visible}
+.donut circle.seg{
+  fill:none;stroke-width:22;cursor:pointer;
+  transition:stroke-dasharray .7s var(--ease),stroke-dashoffset .7s var(--ease),stroke-width .22s var(--ease),opacity .22s ease;
+}
+.donut circle.seg.active{stroke-width:26}
+.donut circle.seg.dim{opacity:.35}
+.donut text{font-family:var(--font);fill:var(--text)}
+.legend{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.legend li{
+  display:grid;gap:8px;padding:10px 12px;border-radius:var(--r-md);
+  cursor:pointer;border:1px solid transparent;
+  transition:background-color .2s ease,border-color .2s ease,transform .2s var(--ease);
+}
+.legend li:hover,.legend li.active{background:var(--surface-alt);border-color:var(--line);transform:translateX(3px)}
+.legend .row{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.legend b{font-weight:800;font-size:.95rem}
+.legend .sisa{color:var(--muted);font-size:.875rem;font-variant-numeric:tabular-nums;font-weight:600}
+.bar{height:7px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;transition:width .75s var(--ease)}
+.sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:9px}
+@media (max-width:640px){.pieces{grid-template-columns:1fr}}
+.cap{font-size:.8125rem;color:var(--muted);margin-top:16px}
+
+/* Home Mockup */
+.p-head{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:12.5px;margin:2px 0 8px;color:var(--p-mut);letter-spacing:.03em}
+.p-hi{font-weight:800;font-size:19px;letter-spacing:-.02em;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
+.eye-btn{
+  width:32px;height:32px;border-radius:50%;border:1px solid var(--p-line);
+  background:var(--p-card);color:var(--p-text);display:grid;place-items:center;
+  cursor:pointer;transition:transform .2s var(--ease),border-color .2s ease;
+}
+.eye-btn:hover{transform:scale(1.08);border-color:var(--stone)}
+.eye-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pcard{background:var(--p-card);border:1px solid var(--p-line);border-radius:20px;padding:13px 14px;margin-bottom:10px}
+.pcard small{color:var(--p-mut);font-size:11px;font-weight:500}
+.big{font-weight:800;font-size:25px;letter-spacing:-.025em;line-height:1.15;font-variant-numeric:tabular-nums;margin-top:2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.two b{display:block;font-size:12.5px;font-variant-numeric:tabular-nums;margin-top:1px}
+.jajan{border-color:rgba(52,211,153,.32);background:linear-gradient(145deg,rgba(52,211,153,.09),var(--p-card) 60%)}
+.jajan .big{color:var(--mint)}
+.bars-head{display:flex;justify-content:space-between;align-items:center}
+.bar-tip{font-size:10.5px;font-weight:700;color:var(--coral);min-height:14px}
+.bars{display:flex;align-items:flex-end;gap:7px;height:64px;margin-top:10px}
+.bars button{
+  flex:1;height:100%;background:transparent;border:0;padding:0;
+  display:flex;align-items:flex-end;cursor:pointer;
+}
+.bars button i{
+  display:block;width:100%;border-radius:6px;background:var(--graphite);min-height:4px;
+  transition:height .65s var(--ease),background-color .2s ease,transform .2s var(--ease);
+}
+.bars button:hover i,.bars button.active i{background:var(--snow);transform:scaleY(1.06);transform-origin:bottom}
+.bars button.today i,.bars button.today.active i{background:var(--coral)}
+.days{display:flex;gap:7px;margin-top:6px}
+.days span{flex:1;text-align:center;font-size:9.5px;color:var(--p-mut);font-weight:600}
+.pnav{
+  margin-top:auto;display:flex;align-items:center;justify-content:space-between;
+  border:1px solid var(--p-line);background:var(--p-card);
+  border-radius:20px;padding:8px 12px;font-size:9.5px;color:var(--p-mut);
+}
+.pnav .on{color:var(--p-text);font-weight:700}
+.pnav .plus{width:34px;height:34px;border-radius:50%;background:var(--snow);position:relative}
+.pnav .plus::before,.pnav .plus::after{content:"";position:absolute;left:50%;top:50%;background:var(--ink);border-radius:2px;transform:translate(-50%,-50%)}
+.pnav .plus::before{width:14px;height:2px}.pnav .plus::after{width:2px;height:14px}
+.formula{
+  margin-top:24px;border-left:3px solid var(--pos);
+  padding:8px 0 8px 16px;font-variant-numeric:tabular-nums;
+  background:color-mix(in srgb,var(--pos) 6%,transparent);border-radius:0 var(--r-sm) var(--r-sm) 0;
+}
+.formula b{font-weight:800}
+
+/* Rekap Story Cards */
+.rekap-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:20px}
+.stories{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,2.4vw,26px);margin-top:40px;align-items:start}
+.story{
+  aspect-ratio:9/16;border-radius:var(--r-xl);
+  background:var(--ink);color:var(--snow);
+  padding:22px 20px;display:flex;flex-direction:column;
+  position:relative;overflow:hidden;border:1px solid #2C2C2E;
+  box-shadow:0 24px 48px -20px rgba(0,0,0,.6);
+  transition:transform .4s var(--ease),box-shadow .4s var(--ease);
+}
+.story:nth-child(2){margin-top:32px}
+.story:hover{transform:translateY(-8px);box-shadow:0 34px 64px -22px rgba(0,0,0,.75)}
+.story::before{content:"";position:absolute;inset:0;pointer-events:none}
+.story.s1::before{background:radial-gradient(95% 55% at 15% 0%,rgba(52,211,153,.42),transparent 70%),radial-gradient(70% 40% at 100% 100%,rgba(125,211,252,.22),transparent 70%)}
+.story.s2::before{background:radial-gradient(95% 55% at 85% 0%,rgba(248,113,113,.42),transparent 70%),radial-gradient(70% 40% at 0% 100%,rgba(251,191,36,.2),transparent 70%)}
+.story.s3::before{background:radial-gradient(95% 55% at 20% 0%,rgba(196,181,253,.38),transparent 70%),radial-gradient(70% 40% at 100% 100%,rgba(52,211,153,.22),transparent 70%)}
+.story > *{position:relative}
+.story .sm{font-size:clamp(10px,1.4vw,13px);color:#D4D4D8;font-weight:600}
+.story .sb{font-weight:800;letter-spacing:-.03em;line-height:1.06;font-size:clamp(17px,3vw,30px);margin-top:auto}
+.story .ss{font-size:clamp(9.5px,1.3vw,12.5px);color:#D4D4D8;margin-top:8px}
+.story .brandmini{margin-top:16px;display:flex;align-items:center;gap:6px;font-weight:800;font-size:10.5px;opacity:.8}
+.story .brandmini svg{width:12px;height:12px;fill:currentColor}
+.story ol{list-style:none;margin:14px 0 auto;padding:0;display:grid;gap:clamp(8px,1.4vw,14px)}
+.story ol li{display:grid;grid-template-columns:18px 1fr auto;gap:8px;align-items:center;font-size:clamp(10px,1.4vw,13px);font-weight:600}
+.story ol .n{font-weight:800;color:var(--coral)}
+.story ol .tb{grid-column:2/4;height:4.5px;border-radius:9px;background:rgba(255,255,255,.14);overflow:hidden}
+.story ol .tb i{display:block;height:100%;background:var(--coral);border-radius:9px;transition:width .8s var(--ease)}
+.story .shape{position:absolute;right:-16%;top:30%;width:70%;opacity:.11;fill:none;stroke:#fff;stroke-width:3}
+.hide-amt{transition:filter .25s ease}
+.stories.masked .hide-amt{filter:blur(7px);user-select:none}
+@media (max-width:620px){.stories{gap:10px}.story{padding:14px 12px;border-radius:20px}.story:nth-child(2){margin-top:18px}}
+
+/* Feature Bento Grid */
+.featgrid{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;
+  margin:40px 0 0;padding:0;list-style:none;
+}
+@media (max-width:960px){.featgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:580px){.featgrid{grid-template-columns:1fr}}
+.featcard{
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);
+  padding:20px 22px;display:flex;flex-direction:column;gap:8px;
+  transition:transform .28s var(--ease),border-color .25s ease,box-shadow .28s var(--ease);
+}
+.featcard:hover{transform:translateY(-4px);border-color:var(--stone);box-shadow:var(--shadow-sm)}
+.feat-ico{
+  width:36px;height:36px;border-radius:11px;
+  background:var(--surface-alt);border:1px solid var(--line);
+  display:grid;place-items:center;color:var(--text);margin-bottom:4px;
+}
+.feat-ico svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.featcard b{font-weight:800;font-size:1.02rem;letter-spacing:-.015em}
+.featcard span{color:var(--muted);font-size:.9125rem;line-height:1.55}
+
+/* Privacy Bento */
+.priv{display:grid;grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);gap:clamp(28px,5vw,72px);align-items:start}
+@media (max-width:900px){.priv{grid-template-columns:1fr}}
+.priv-table-wrap{padding:clamp(18px,3vw,28px)}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;vertical-align:top;padding:14px 0;border-bottom:1px solid var(--line);font-size:.95rem}
+th{font-weight:800;width:40%;padding-right:18px}
+td{color:var(--muted)}
+tr:last-child th,tr:last-child td{border-bottom:0;padding-bottom:0}
+tr:first-child th,tr:first-child td{padding-top:0}
+td strong{color:var(--pos);font-weight:700}
+
+/* Install & Download Box */
+.steps{list-style:none;counter-reset:s;margin:28px 0 0;padding:0;display:grid;gap:18px}
+.steps li{counter-increment:s;display:grid;grid-template-columns:36px 1fr;gap:14px;align-items:start}
+.steps li::before{
+  content:counter(s);width:36px;height:36px;border-radius:50%;
+  background:var(--btn-bg);color:var(--btn-fg);
+  display:grid;place-items:center;font-weight:800;font-size:.9375rem;
+}
+.steps b{font-weight:800}
+.steps p{color:var(--muted);margin-top:2px;font-size:.95rem}
+.dlbox{border-radius:var(--r-lg);padding:clamp(24px,3.2vw,34px)}
+.dlbox h3{font-size:1.35rem;margin-bottom:6px}
+.dlbox .btn{margin-top:20px;width:100%}
+.notes{margin-top:18px;color:var(--muted);font-size:.9rem;white-space:pre-line;line-height:1.55}
+details{border-top:1px solid var(--line)}
+details:last-of-type{border-bottom:1px solid var(--line)}
+summary{
+  cursor:pointer;padding:18px 0;font-weight:700;list-style:none;
+  display:flex;justify-content:space-between;gap:16px;align-items:center;
+}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font-weight:400;font-size:1.45rem;line-height:1;color:var(--muted);transition:transform .25s var(--ease)}
+details[open] summary::after{transform:rotate(45deg)}
+details > div{padding:0 0 20px;color:var(--muted);max-width:46em;font-size:.95rem}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.81rem;word-break:break-all}
+.hash{display:block;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:12px 0}
+.mini{
+  font:600 .8125rem/1 var(--font);background:var(--surface-alt);color:var(--text);
+  border:1px solid var(--line);border-radius:10px;padding:9px 13px;cursor:pointer;
+  transition:border-color .2s ease;
+}
+.mini:hover{border-color:var(--stone)}
+.faq{max-width:780px;margin-top:34px}
+
+/* Footer */
+footer{border-top:1px solid var(--line);padding-block:44px 56px;color:var(--muted);font-size:.9rem}
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:20px 40px}
+.foot nav{display:flex;flex-wrap:wrap;gap:8px 22px}
+.foot a{text-underline-offset:3px}
+
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .caret,.pill .dot{animation:none}
+  .hero-anim{opacity:1;transform:none;animation:none}
+  [data-reveal]{opacity:1;transform:none;transition:none}
+  .rc,.p-note,.p-save.ready{animation:none}
+  *{transition-duration:.01ms!important}
+}
+</style>
 </head>
+
 <body>
-  <main class="container">
-    <header>
-      <div class="badge">100% Gratis · Offline-First · Tanpa Iklan</div>
-      <h1>PIECER</h1>
-      <p class="slogan">Datamu tinggal di HP-mu.</p>
-      <a class="cta" href="https://github.com/KueBakar/Piecer/releases/latest">Unduh APK</a>
-      <p class="cta-note">Android 8.0 (API 26) ke atas · Tanpa akun &amp; tanpa pelacak</p>
-    </header>
+<div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
 
-    <section class="card">
-      <h2>Fitur Utama</h2>
-      <ul>
-        <li>Catat pemasukan, pengeluaran, dan transfer antar dompet dengan nominal Rupiah presisi.</li>
-        <li>Ketik cepat pintar (paham angka lisan, banyak item sekaligus, belajar dari riwayat) dan catat dengan suara bawaan HP.</li>
-        <li>Banyak dompet (tunai, rekening bank, e-wallet), anggaran bulanan, target tabungan, Pieces, utang/piutang, dan split bill.</li>
-        <li>Statistik pengeluaran, kekayaan bersih, transaksi berulang, dan widget layar utama.</li>
-        <li>Kunci PIN &amp; biometrik, blokir tangkapan layar, serta backup JSON &amp; ekspor CSV lokal.</li>
-      </ul>
-    </section>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="pie" viewBox="46 22 42 36">
+    <path d="M52 56V26A30 30 0 1 0 82 56Z"/>
+    <path d="M58 50V22A28 28 0 0 1 86 50Z"/>
+  </symbol>
+</svg>
 
-    <section class="card">
-      <h2>Cara Memasang</h2>
-      <ol>
-        <li>Ketuk tombol <strong>Unduh APK</strong> di atas untuk mengunduh berkas rilis terbaru dari GitHub.</li>
-        <li>Buka berkas <code>PIECER-v&lt;versi&gt;.apk</code> di HP Android Anda.</li>
-        <li>Aktifkan izin <strong>Izinkan dari sumber ini</strong> jika diminta oleh sistem.</li>
-        <li>Jika muncul peringatan Google Play Protect karena aplikasi dipasang di luar Play Store, pilih <strong>Tetap pasang</strong>.</li>
+<a class="skip" href="#isi">Lewati ke isi</a>
+
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="./" aria-label="PIECER, beranda">
+      <span class="brand-badge" aria-hidden="true"><svg class="mark" viewBox="105 104 303 303"><path d="M247 265V123A142 142 0 1 0 389 265Z"/><path d="M275 237V104A133 133 0 0 1 408 237Z"/></svg></span>
+      <span>PIECER</span>
+    </a>
+    <nav aria-label="Navigasi utama">
+      <a href="#fitur">Fitur</a>
+      <a href="#pieces">Pieces</a>
+      <a href="#privasi">Privasi</a>
+      <a href="#pasang">Cara pasang</a>
+      <a href="https://github.com/KueBakar/Piecer">Kode sumber</a>
+    </nav>
+    <div class="top-actions">
+      <button type="button" class="theme-btn" id="theme-toggle" aria-label="Ganti tema terang/gelap" title="Ganti tema">
+        <svg id="theme-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </button>
+      <a class="btn btn-sm" data-dl href="https://github.com/KueBakar/Piecer/releases/latest">Unduh APK</a>
+    </div>
+  </div>
+</header>
+
+<main id="isi">
+
+<!-- HERO -->
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <div class="pill hero-anim d1"><span class="dot" aria-hidden="true"></span><span>100% Gratis · Offline-First · Tanpa Iklan</span></div>
+      <h1 class="hero-anim d2">Catat uangmu di HP-mu sendiri.</h1>
+      <p class="lead hero-anim d3">PIECER adalah pencatat keuangan Android yang gratis sepenuhnya. Tanpa akun, tanpa iklan, tanpa server. Datamu tinggal di ponselmu.</p>
+      <div class="cta hero-anim d4">
+        <a class="btn" data-dl href="https://github.com/KueBakar/Piecer/releases/latest">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Unduh APK</span>
+        </a>
+        <a class="btn-ghost" href="https://github.com/KueBakar/Piecer">Lihat kode sumber</a>
+      </div>
+      <p class="fine hero-anim d5" id="dl-meta">Android 8.0 ke atas. Dipasang manual dari GitHub, bukan dari Play Store. <a href="#pasang">Lihat caranya</a>.</p>
+
+      <div class="hero-stats hero-anim d5" aria-label="Ringkasan PIECER">
+        <div class="hstat"><b>0 Server</b><span>Semua disimpan lokal</span></div>
+        <div class="hstat"><b>~3,5 MB</b><span>Ringan &amp; cepat</span></div>
+        <div class="hstat"><b>GPL-3.0</b><span>Sumber terbuka</span></div>
+      </div>
+    </div>
+
+    <div class="hero-anim d3">
+      <div class="phone-stage">
+        <div class="phone-glow" aria-hidden="true"></div>
+        <div class="phone" role="group" aria-label="Contoh layar Ketik cepat di PIECER">
+          <div class="screen">
+            <div class="p-status" aria-hidden="true"><span>9.41</span><span class="p-pill"></span><span>85%</span></div>
+            <div class="p-title">Tambah transaksi</div>
+            <div class="p-seg" aria-hidden="true"><span id="seg-out" class="on">Pengeluaran</span><span id="seg-in">Pemasukan</span><span>Transfer</span></div>
+            <div class="p-input typing" id="p-input">
+              <div class="typed"><span id="typed">geprek 10k parkir 2k pakai gopay</span><span class="caret" aria-hidden="true"></span></div>
+              <div class="mic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
+            </div>
+            <div class="p-note" id="note" hidden></div>
+            <div class="results" id="results" aria-live="polite">
+              <div class="rc"><div class="rc-top"><span class="amt out">Rp10.000</span><span class="rc-n">Geprek</span></div><div class="rc-chips"><span>Makan</span><span>GoPay</span><span>Hari ini</span></div></div>
+              <div class="rc"><div class="rc-top"><span class="amt out">Rp2.000</span><span class="rc-n">Parkir</span></div><div class="rc-chips"><span>Transport</span><span>GoPay</span><span>Hari ini</span></div></div>
+            </div>
+            <div class="p-hint" aria-hidden="true">Periksa dulu, lalu simpan</div>
+            <div class="p-save" id="p-save" aria-hidden="true">Simpan semua</div>
+          </div>
+        </div>
+      </div>
+      <div class="tryrow" id="chips">
+        <p>Coba kalimat ketik cepat</p>
+        <button type="button" class="chip" aria-pressed="false" data-i="0">beli bakso 20k</button>
+        <button type="button" class="chip" aria-pressed="false" data-i="1">aku dpt 1m</button>
+        <button type="button" class="chip" aria-pressed="false" data-i="2">nyewa mobil 10 hari tunai 1jt</button>
+        <button type="button" class="chip" aria-pressed="false" data-i="3">gaji 5jt kemarin</button>
+        <button type="button" class="chip" aria-pressed="true" data-i="4">geprek 10k parkir 2k pakai gopay</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- KETIK CEPAT -->
+<section class="block" id="fitur">
+  <div class="wrap split">
+    <div data-reveal>
+      <h2>Ketik seperti kamu menyebut uang</h2>
+      <p class="text">PIECER mengerti 20k, 1,5jt, goceng, ceban, sampai “dua puluh ribu”. Dari satu kalimat, ia membaca nominal, kategori, dompet, dan tanggal, lalu meminta kamu memeriksanya sebelum menyimpan.</p>
+      <p class="text">Kalimatnya bisa lebih dari satu transaksi, dan bisa diucapkan lewat suara. Kalau ada yang ambigu, seperti “1m”, PIECER bertanya dulu dan tidak menyimpan diam-diam.</p>
+      <p class="cap">Suara diproses layanan pengenal suara bawaan HP, bukan oleh PIECER. Penjelasan lengkap ada di bagian privasi.</p>
+    </div>
+    <dl class="lexicon" data-reveal aria-label="Contoh sebutan nominal yang dikenali">
+      <div class="lex-item dark"><dt>goceng</dt><dd>Rp5.000</dd></div>
+      <div class="lex-item"><dt>ceban</dt><dd>Rp10.000</dd></div>
+      <div class="lex-item"><dt>noban</dt><dd>Rp20.000</dd></div>
+      <div class="lex-item dark"><dt>gocap</dt><dd>Rp50.000</dd></div>
+      <div class="lex-item"><dt>1,5jt</dt><dd>Rp1.500.000</dd></div>
+      <div class="lex-item"><dt>dua puluh ribu</dt><dd>Rp20.000</dd></div>
+    </dl>
+  </div>
+</section>
+
+<!-- PIECES -->
+<section class="block" id="pieces">
+  <div class="wrap split flip">
+    <div data-reveal>
+      <div class="bento pieces-card" id="pieces-card">
+        <div class="pieces" role="group" aria-label="Contoh gaji Rp6.000.000 dibagi tiga kantong. Klik bagian untuk melihat detail.">
+          <svg class="donut" viewBox="0 0 160 160" aria-hidden="true">
+            <g transform="rotate(-90 80 80)">
+              <circle class="seg" data-seg="0" cx="80" cy="80" r="60" stroke="var(--text)" stroke-dasharray="0 377" stroke-dashoffset="-3"/>
+              <circle class="seg" data-seg="1" cx="80" cy="80" r="60" stroke="var(--stone)" stroke-dasharray="0 377" stroke-dashoffset="-191.5"/>
+              <circle class="seg" data-seg="2" cx="80" cy="80" r="60" stroke="var(--mint)" stroke-dasharray="0 377" stroke-dashoffset="-304.6"/>
+            </g>
+            <text id="donut-label" x="80" y="74" text-anchor="middle" font-size="9" style="fill:var(--muted);font-weight:600">Gaji bulan ini</text>
+            <text id="donut-val" x="80" y="92" text-anchor="middle" font-size="13.5" font-weight="800" class="num">Rp6.000.000</text>
+          </svg>
+          <ul class="legend" id="pieces-legend">
+            <li data-seg="0">
+              <div class="row"><span><i class="sw" style="background:var(--text)"></i><b>Kebutuhan 50%</b></span><span class="sisa">sisa Rp1.700.000</span></div>
+              <div class="bar"><i data-w="57%" style="width:0%;background:var(--text)"></i></div>
+            </li>
+            <li data-seg="1">
+              <div class="row"><span><i class="sw" style="background:var(--stone)"></i><b>Keinginan 30%</b></span><span class="sisa">sisa Rp1.250.000</span></div>
+              <div class="bar"><i data-w="69%" style="width:0%;background:var(--stone)"></i></div>
+            </li>
+            <li data-seg="2">
+              <div class="row"><span><i class="sw" style="background:var(--mint)"></i><b>Tabungan 20%</b></span><span class="sisa">sisa Rp1.200.000</span></div>
+              <div class="bar"><i data-w="100%" style="width:0%;background:var(--mint)"></i></div>
+            </li>
+          </ul>
+        </div>
+      </div>
+      <p class="cap">Ketuk kantong atau grafik donat untuk melihat detail. Contoh data fiktif.</p>
+    </div>
+    <div data-reveal>
+      <h2>Bagi gajimu jadi potongan</h2>
+      <p class="text">Begitu pemasukan masuk, PIECER membaginya ke kantong sesuai persen yang kamu atur, misalnya 50% kebutuhan, 30% keinginan, dan 20% tabungan. Setiap pengeluaran mengurangi kantongnya, jadi kamu tahu persis mana yang sudah menipis.</p>
+      <p class="text">Dari sinilah nama PIECER datang: uang yang dipecah, bukan satu saldo besar yang membingungkan.</p>
+    </div>
+  </div>
+</section>
+
+<!-- BOLEH JAJAN -->
+<section class="block">
+  <div class="wrap split">
+    <div data-reveal>
+      <h2>Satu angka: yang boleh dipakai hari ini</h2>
+      <p class="text">Di layar Home, PIECER menghitung uang yang tersisa bulan ini lalu membaginya dengan sisa harinya. Kamu tidak perlu menghitung sendiri sebelum jajan.</p>
+      <p class="text">Bulan keuanganmu juga bisa dimulai dari tanggal gajian, bukan selalu tanggal 1.</p>
+      <p class="formula"><b>Rp4.150.000</b> tersisa dibagi <b>9</b> hari = <b>Rp461.111</b> per hari</p>
+    </div>
+    <div data-reveal>
+      <div class="phone-stage">
+        <div class="phone-glow" aria-hidden="true"></div>
+        <div class="phone" role="group" aria-label="Contoh layar Home PIECER interaktif">
+          <div class="screen" style="min-height:552px">
+            <div class="p-status" aria-hidden="true"><span>9.41</span><span class="p-pill"></span><span>85%</span></div>
+            <div class="p-head"><span>PIECER</span><span>Siklus 25 – 24</span></div>
+            <div class="p-hi">
+              <span>Selamat pagi</span>
+              <button type="button" class="eye-btn" id="home-eye" aria-label="Sembunyikan atau tampilkan nominal" aria-pressed="false" title="Sembunyikan nominal">
+                <svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+            <div class="pcard">
+              <small>Total saldo</small>
+              <div class="big" data-amt="Rp4.150.000">Rp4.150.000</div>
+              <div class="two">
+                <div><small>Pemasukan bulan ini</small><b style="color:var(--mint)" data-amt="Rp6.000.000">Rp6.000.000</b></div>
+                <div><small>Pengeluaran bulan ini</small><b style="color:var(--coral)" data-amt="Rp1.850.000">Rp1.850.000</b></div>
+              </div>
+            </div>
+            <div class="pcard jajan">
+              <small>Boleh jajan hari ini</small>
+              <div class="big" data-amt="Rp461.111">Rp461.111</div>
+              <small>9 hari tersisa bulan ini</small>
+            </div>
+            <div class="pcard">
+              <div class="bars-head">
+                <small>Pengeluaran 7 hari terakhir</small>
+                <span class="bar-tip num" id="bar-tip">Jum: Rp145.000</span>
+              </div>
+              <div class="bars" id="home-bars">
+                <button type="button" data-h="18%" data-day="Sab: Rp55.000"><i style="height:4%"></i></button>
+                <button type="button" data-h="34%" data-day="Min: Rp105.000"><i style="height:4%"></i></button>
+                <button type="button" data-h="12%" data-day="Sen: Rp38.000"><i style="height:4%"></i></button>
+                <button type="button" data-h="62%" data-day="Sel: Rp195.000"><i style="height:4%"></i></button>
+                <button type="button" data-h="28%" data-day="Rab: Rp88.000"><i style="height:4%"></i></button>
+                <button type="button" data-h="82%" data-day="Kam: Rp256.000"><i style="height:4%"></i></button>
+                <button type="button" class="today active" data-h="46%" data-day="Jum: Rp145.000"><i style="height:4%"></i></button>
+              </div>
+              <div class="days" aria-hidden="true"><span>Sab</span><span>Min</span><span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span></div>
+            </div>
+            <div class="pnav" aria-hidden="true"><span class="on">Home</span><span>Transaksi</span><span class="plus"></span><span>Statistik</span><span>Lainnya</span></div>
+          </div>
+        </div>
+      </div>
+      <p class="cap" style="text-align:center">Ketuk ikon mata atau batang grafik untuk mencoba. Data contoh fiktif.</p>
+    </div>
+  </div>
+</section>
+
+<!-- REKAP -->
+<section class="block">
+  <div class="wrap">
+    <div class="rekap-head" data-reveal>
+      <div>
+        <h2 style="max-width:16em">Rekap bulananmu, dalam bentuk cerita</h2>
+        <p class="text" style="margin-top:16px">Geser kartu untuk melihat total pengeluaran, kategori teratas, hari paling boros, dan kebiasaan mencatatmu. Bagikan sebagai gambar, dengan pilihan menyembunyikan nominal.</p>
+      </div>
+      <button type="button" class="chip" id="mask-rekap" aria-pressed="false">Sembunyikan nominal</button>
+    </div>
+    <div class="stories" id="stories" data-reveal role="img" aria-label="Tiga contoh kartu Rekap PIECER: total pengeluaran, kategori teratas, dan tipe pengelola uang">
+      <div class="story s1" aria-hidden="true">
+        <svg class="shape" viewBox="105 104 303 303"><path d="M247 265V123A142 142 0 1 0 389 265Z"/></svg>
+        <div class="sm">November 2026</div>
+        <div class="sb">Kamu mengeluarkan <span class="hide-amt num">Rp4.820.000</span></div>
+        <div class="ss">Rata-rata <span class="hide-amt num">Rp160.667</span> per hari</div>
+        <div class="brandmini"><svg viewBox="105 104 303 303"><path d="M247 265V123A142 142 0 1 0 389 265Z"/><path d="M275 237V104A133 133 0 0 1 408 237Z"/></svg>PIECER</div>
+      </div>
+      <div class="story s2" aria-hidden="true">
+        <div class="sm">Kategori teratas</div>
+        <ol>
+          <li><span class="n">1</span><span>Makan</span><span>38%</span><span class="tb"><i data-w="38%" style="width:0%"></i></span></li>
+          <li><span class="n">2</span><span>Transport</span><span>22%</span><span class="tb"><i data-w="22%" style="width:0%"></i></span></li>
+          <li><span class="n">3</span><span>Tagihan</span><span>18%</span><span class="tb"><i data-w="18%" style="width:0%"></i></span></li>
+          <li><span class="n">4</span><span>Belanja</span><span>12%</span><span class="tb"><i data-w="12%" style="width:0%"></i></span></li>
+        </ol>
+        <div class="brandmini"><svg viewBox="105 104 303 303"><path d="M247 265V123A142 142 0 1 0 389 265Z"/><path d="M275 237V104A133 133 0 0 1 408 237Z"/></svg>PIECER</div>
+      </div>
+      <div class="story s3" aria-hidden="true">
+        <svg class="shape" viewBox="105 104 303 303" style="top:8%"><path d="M275 237V104A133 133 0 0 1 408 237Z"/></svg>
+        <div class="sm">Tipe pengelola uangmu</div>
+        <div class="sb">Si Hemat Rapi</div>
+        <div class="ss">Kamu menyisihkan 31% dari pemasukan.</div>
+        <div class="brandmini"><svg viewBox="105 104 303 303"><path d="M247 265V123A142 142 0 1 0 389 265Z"/><path d="M275 237V104A133 133 0 0 1 408 237Z"/></svg>PIECER</div>
+      </div>
+    </div>
+    <p class="cap">Contoh dengan data fiktif. Tipe pengelola uang dihitung di HP-mu dan tidak disimpan.</p>
+  </div>
+</section>
+
+<!-- FITUR LAIN (Bento Grid) -->
+<section class="block">
+  <div class="wrap">
+    <div data-reveal>
+      <h2 style="max-width:15em">Dan dasar-dasar yang lengkap</h2>
+      <p class="text" style="margin-top:14px">Semua yang kamu perlukan untuk mencatat keuangan harian sampai kekayaan bersih, tetap ringan dan tanpa akun.</p>
+    </div>
+    <ul class="featgrid" data-reveal>
+      <li class="featcard">
+        <div class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="14" rx="3"/><path d="M16 13h2"/><path d="M2 10h20"/></svg></div>
+        <b>Banyak dompet</b>
+        <span>Tunai, rekening bank, dan e-wallet dengan saldo masing-masing, plus transfer antar dompet.</span>
+      </li>
+      <li class="featcard">
+        <div class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></div>
+        <b>Anggaran bulanan</b>
+        <span>Batas per kategori, dengan notifikasi saat mencapai 80% dan 100%.</span>
+      </li>
+      <li class="featcard">
+        <div class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg></div>
+        <b>Target tabungan</b>
+        <span>Progres, sisa, dan perkiraan setoran per bulan sampai tenggat.</span>
+      </li>
+      <li class="featcard">
+        <div class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+        <b>Hutang dan piutang</b>
+        <span>Cicilan, jatuh tempo, dan pengingat sopan yang bisa kamu bagikan.</span>
+      </li>
+      <li class="featcard">
+        <div class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8M8 11h8M8 15h4"/></svg></div>
+        <b>Patungan (Split bill)</b>
+        <span>Bagi tagihan rata atau per orang, termasuk pajak dan servis.</span>
+      </li>
+      <li class="featcard">
+        <div class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg></div>
+        <b>Kekayaan bersih</b>
+        <span>Aset yang kamu catat, ditambah saldo dompet, dikurangi hutang.</span>
+      </li>
+      <li class="featcard">
+        <div class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg></div>
+        <b>Transaksi berulang</b>
+        <span>Gaji, kos, dan langganan tercatat otomatis, lengkap dengan pengingat.</span>
+      </li>
+      <li class="featcard">
+        <div class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg></div>
+        <b>Statistik lengkap</b>
+        <span>Pengeluaran per kategori dan tren per minggu, bulan, atau tahun.</span>
+      </li>
+      <li class="featcard">
+        <div class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div>
+        <b>Widget &amp; pintasan</b>
+        <span>Catat dari layar utama atau ikon app tanpa membuka PIECER dulu.</span>
+      </li>
+      <li class="featcard">
+        <div class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+        <b>Kunci PIN &amp; biometrik</b>
+        <span>Lindungi catatanmu dengan opsi memblokir tangkapan layar.</span>
+      </li>
+      <li class="featcard">
+        <div class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6M9 15l3 3 3-3"/></svg></div>
+        <b>Backup JSON &amp; ekspor CSV</b>
+        <span>Disimpan di lokasi yang kamu pilih, bisa dibuka di Excel atau Google Sheets.</span>
+      </li>
+      <li class="featcard">
+        <div class="feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M12 8a4 4 0 0 1 0 8"/></svg></div>
+        <b>Mode terang &amp; gelap</b>
+        <span>Ikut pengaturan HP atau pilih sendiri, plus tanggal gajian fleksibel.</span>
+      </li>
+    </ul>
+  </div>
+</section>
+
+<!-- PRIVASI -->
+<section class="block" id="privasi">
+  <div class="wrap priv">
+    <div class="bento dark" data-reveal>
+      <h2>Data keuanganmu tidak punya tempat lain selain HP-mu</h2>
+      <p class="text muted" style="margin-top:16px">PIECER bekerja sepenuhnya offline. Ini daftar jujur tentang apa saja yang bisa menyentuh jaringan, dan apa yang tidak.</p>
+      <p class="fine muted" style="margin-top:20px"><a href="https://github.com/KueBakar/Piecer/blob/main/PRIVACY.md">Baca kebijakan privasi lengkap →</a></p>
+    </div>
+    <div class="bento priv-table-wrap" data-reveal>
+      <table>
+        <tbody>
+          <tr><th scope="row">Data transaksi &amp; saldo</th><td><strong>Tidak pernah dikirim</strong> ke mana pun.</td></tr>
+          <tr><th scope="row">Akun</th><td>Tidak ada. Kamu langsung memakai app.</td></tr>
+          <tr><th scope="row">Iklan &amp; pelacak</th><td>Tidak ada.</td></tr>
+          <tr><th scope="row">Cek pembaruan</th><td>Hanya meminta berkas versi dari GitHub, dan hanya jika kamu mengaktifkannya. GitHub dapat melihat alamat IP-mu.</td></tr>
+          <tr><th scope="row">Catat dengan suara</th><td>Diproses layanan pengenal suara bawaan HP (biasanya Google), bukan oleh PIECER. PIECER tidak merekam atau menyimpan audio, hanya memakai teks hasilnya.</td></tr>
+          <tr><th scope="row">Backup</th><td>Berkas JSON di lokasi yang kamu pilih sendiri.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- CARA PASANG -->
+<section class="block" id="pasang">
+  <div class="wrap split">
+    <div data-reveal>
+      <h2>Cara memasang</h2>
+      <ol class="steps">
+        <li><div><b>Unduh berkas APK.</b><p>Gunakan tombol di samping. Ukurannya sekitar 3,5 MB.</p></div></li>
+        <li><div><b>Buka berkasnya.</b><p>Kalau Android meminta, izinkan pemasangan dari sumber ini (browser atau pengelola file yang kamu pakai).</p></div></li>
+        <li><div><b>Kalau Play Protect memperingatkan, pilih “Instal saja”.</b><p>Peringatan itu muncul karena PIECER tidak dipasang dari Play Store. Teksnya bisa berbeda di tiap HP.</p></div></li>
+        <li><div><b>Buka PIECER.</b><p>Ikuti pengenalan singkat, lalu catat transaksi pertamamu.</p></div></li>
       </ol>
-    </section>
+      <p class="text" style="margin-top:26px">Versi berikutnya bisa dipasang dari dalam app lewat Pengaturan, Pembaruan, Cek pembaruan. Pembaruan hanya dipasang kalau ditandatangani kunci yang sama dan checksumnya cocok.</p>
+    </div>
+    <div class="bento dlbox" data-reveal>
+      <h3 id="dl-title">Unduh PIECER</h3>
+      <p class="fine" id="dl-box-meta">Android 8.0 ke atas, gratis.</p>
+      <a class="btn" data-dl href="https://github.com/KueBakar/Piecer/releases/latest">Unduh APK</a>
+      <p class="notes" id="notes" hidden></p>
+      <details style="margin-top:22px">
+        <summary>Periksa unduhanmu (opsional)</summary>
+        <div>
+          <p>SHA-256 berkas APK versi terbaru:</p>
+          <code class="hash" id="sha">Tersedia setelah halaman memuat data versi.</code>
+          <button type="button" class="mini" id="copy" hidden>Salin checksum</button>
+          <p style="margin-top:12px">Di Windows, jalankan <code>Get-FileHash NAMA-BERKAS.apk -Algorithm SHA256</code> di PowerShell dan bandingkan hasilnya.</p>
+        </div>
+      </details>
+    </div>
+  </div>
+</section>
 
-    <section class="card">
-      <h2>Privasi</h2>
-      <p class="muted">
-        Semua catatan keuangan Anda tersimpan lokal di perangkat. Tidak ada server backend, akun, iklan, maupun pelacak. Satu-satunya koneksi jaringan adalah pemeriksaan pembaruan ke GitHub yang bersifat opsional dan dapat dimatikan kapan saja.
-      </p>
-    </section>
+<!-- FAQ -->
+<section class="block">
+  <div class="wrap" data-reveal>
+    <h2>Pertanyaan yang sering muncul</h2>
+    <div class="faq">
+      <details><summary>Kenapa PIECER tidak ada di Play Store?</summary><div>PIECER dibagikan langsung lewat GitHub agar tetap gratis dan semua orang bisa memeriksa kode serta berkasnya. Pembaruan juga bisa dipasang dari dalam app.</div></details>
+      <details><summary>Bagaimana kalau HP-ku hilang atau rusak?</summary><div>Datamu tidak tersimpan di server mana pun, jadi tanpa backup tidak ada yang bisa memulihkannya. Buat Backup data (JSON) secara berkala dan simpan di tempat yang kamu pilih, lalu aktifkan kunci PIN atau biometrik di Pengaturan.</div></details>
+      <details><summary>Bagaimana pindah ke HP baru?</summary><div>Buat Backup data (JSON) di HP lama, pasang PIECER di HP baru, lalu pilih Pulihkan data dan arahkan ke berkas backup tadi.</div></details>
+      <details><summary>Android versi berapa yang didukung?</summary><div>Android 8.0 (API 26) ke atas.</div></details>
+      <details><summary>Kenapa tombol suara tidak muncul di HP-ku?</summary><div>PIECER memakai pengenal suara bawaan HP, jadi tidak meminta izin mikrofon. Di HP yang tidak punya layanan itu, tombol mikrofon disembunyikan.</div></details>
+      <details><summary>Bagaimana melaporkan masalah?</summary><div>Buka halaman <a href="https://github.com/KueBakar/Piecer/issues">Issues di GitHub</a>. Kalau app menutup sendiri, PIECER menampilkan layar laporan crash dengan tombol Salin yang bisa kamu tempel di laporan.</div></details>
+    </div>
+  </div>
+</section>
 
-    <footer>
-      <p>
-        <a href="https://github.com/KueBakar/Piecer/blob/main/PRIVACY.md">Kebijakan Privasi (PRIVACY.md)</a>
-        ·
-        <a href="https://github.com/KueBakar/Piecer">Kode Sumber (GPL-3.0-or-later)</a>
-      </p>
-    </footer>
-  </main>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <p><span id="foot-ver">PIECER</span>. Lisensi GPL-3.0-or-later. Dibuat oleh KueBakar.<br>Font Plus Jakarta Sans, lisensi SIL OFL.</p>
+    <nav aria-label="Tautan footer">
+      <a href="https://github.com/KueBakar/Piecer">Kode sumber</a>
+      <a href="https://github.com/KueBakar/Piecer/blob/main/PRIVACY.md">Kebijakan privasi</a>
+      <a href="https://github.com/KueBakar/Piecer/blob/main/CHANGELOG.md">Riwayat perubahan</a>
+      <a href="https://github.com/KueBakar/Piecer/issues">Lapor masalah</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+(function(){
+  "use strict";
+  var REPO="https://github.com/KueBakar/Piecer";
+  var reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ---------- Tema terang/gelap (mengikuti app, dapat diubah manual) ---------- */
+  var root=document.documentElement;
+  var themeBtn=document.getElementById("theme-toggle");
+  var themeIcon=document.getElementById("theme-icon");
+  var sunSvg='<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>';
+  var moonSvg='<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+  function isLightNow(){
+    var t=root.getAttribute("data-theme");
+    if(t==="light")return true;
+    if(t==="dark")return false;
+    return window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches;
+  }
+  function syncThemeIcon(){
+    if(!themeIcon)return;
+    themeIcon.innerHTML=isLightNow()?moonSvg:sunSvg;
+  }
+  try{
+    var saved=localStorage.getItem("piecer-theme");
+    if(saved==="light"||saved==="dark")root.setAttribute("data-theme",saved);
+  }catch(e){}
+  syncThemeIcon();
+  if(themeBtn){
+    themeBtn.addEventListener("click",function(){
+      var next=isLightNow()?"dark":"light";
+      root.setAttribute("data-theme",next);
+      try{localStorage.setItem("piecer-theme",next);}catch(e){}
+      syncThemeIcon();
+    });
+  }
+
+  /* ---------- Scroll progress hairline ---------- */
+  var prog=document.getElementById("scroll-progress");
+  function updateScroll(){
+    if(!prog)return;
+    var h=document.documentElement.scrollHeight-window.innerHeight;
+    var p=h>0?Math.min(1,Math.max(0,window.scrollY/h)):0;
+    prog.style.transform="scaleX("+p+")";
+  }
+  window.addEventListener("scroll",updateScroll,{passive:true});
+  updateScroll();
+
+  /* ---------- Data versi dari update.json ---------- */
+  fetch("update.json",{cache:"no-cache"}).then(function(r){return r.ok?r.json():Promise.reject();}).then(function(d){
+    if(!d||typeof d.versionName!=="string"||!/^[0-9]+(\.[0-9]+)*$/.test(d.versionName))return;
+    var okUrl=typeof d.apkUrl==="string"&&d.apkUrl.indexOf(REPO+"/releases/download/")===0;
+    if(okUrl){document.querySelectorAll("[data-dl]").forEach(function(a){a.href=d.apkUrl;});}
+    var mb=(typeof d.sizeBytes==="number"&&d.sizeBytes>0)?(d.sizeBytes/1048576).toFixed(1).replace(".",",")+" MB":"";
+    var meta=document.getElementById("dl-meta");
+    if(meta){meta.textContent="Versi "+d.versionName+(mb?", "+mb:"")+". Android 8.0 ke atas. Dipasang manual dari GitHub, bukan dari Play Store. ";
+      var a=document.createElement("a");a.href="#pasang";a.textContent="Lihat caranya";meta.appendChild(a);meta.appendChild(document.createTextNode("."));}
+    var box=document.getElementById("dl-box-meta");if(box)box.textContent="Versi "+d.versionName+(mb?", "+mb:"")+". Android 8.0 ke atas, gratis.";
+    var fv=document.getElementById("foot-ver");if(fv)fv.textContent="PIECER "+d.versionName;
+    if(typeof d.sha256==="string"&&/^[0-9a-f]{64}$/.test(d.sha256)){
+      var s=document.getElementById("sha");s.textContent=d.sha256;
+      var c=document.getElementById("copy");c.hidden=false;
+      c.addEventListener("click",function(){
+        var done=function(){c.textContent="Tersalin ✓";setTimeout(function(){c.textContent="Salin checksum";},1800);};
+        if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(d.sha256).then(done,function(){});}
+        else{var t=document.createRange();t.selectNodeContents(s);var sel=getSelection();sel.removeAllRanges();sel.addRange(t);done();}
+      });
+    }
+    if(typeof d.releaseNotes==="string"&&d.releaseNotes.trim()){
+      var n=document.getElementById("notes");
+      n.textContent="Yang baru di versi "+d.versionName+":\n"+d.releaseNotes.replace(/###\s*/g,"").trim().slice(0,550);
+      n.hidden=false;
+    }
+  }).catch(function(){});
+
+  /* ---------- Demo Ketik cepat ---------- */
+  var demos=[
+    {s:"beli bakso 20k",type:"out",items:[{a:"Rp20.000",n:"Beli bakso",c:["Makan","Tunai","Hari ini"]}]},
+    {s:"aku dpt 1m",type:"in",note:"Dibaca juta (Rp1.000.000). Maksudmu miliar?",items:[{a:"Rp1.000.000",n:"Dapat uang",c:["Pilih kategori","Tunai","Hari ini"],todo:0}]},
+    {s:"nyewa mobil 10 hari tunai 1jt",type:"out",items:[{a:"Rp1.000.000",n:"Sewa mobil 10 hari",c:["Transport","Tunai","Hari ini"]}]},
+    {s:"gaji 5jt kemarin",type:"in",items:[{a:"Rp5.000.000",n:"Gaji",c:["Gaji","Tunai","Kemarin"]}]},
+    {s:"geprek 10k parkir 2k pakai gopay",type:"out",items:[{a:"Rp10.000",n:"Geprek",c:["Makan","GoPay","Hari ini"]},{a:"Rp2.000",n:"Parkir",c:["Transport","GoPay","Hari ini"]}]}
+  ];
+  var typed=document.getElementById("typed"),results=document.getElementById("results"),note=document.getElementById("note");
+  var segOut=document.getElementById("seg-out"),segIn=document.getElementById("seg-in"),pSave=document.getElementById("p-save"),pIn=document.getElementById("p-input");
+  var chips=[].slice.call(document.querySelectorAll("#chips .chip"));
+  var timer=0;
+
+  function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
+  function show(d){
+    results.textContent="";
+    segOut.className=d.type==="out"?"on":"";segIn.className=d.type==="in"?"on":"";
+    if(d.note){note.textContent=d.note;note.hidden=false;}else{note.hidden=true;}
+    d.items.forEach(function(it,i){
+      var rc=el("div","rc");rc.style.animationDelay=reduce?"0s":(i*110)+"ms";
+      var top=el("div","rc-top");top.appendChild(el("span","amt "+d.type,it.a));top.appendChild(el("span","rc-n",it.n));
+      var ch=el("div","rc-chips");
+      it.c.forEach(function(x,k){var s=el("span",(it.todo===k)?"todo":"",x);ch.appendChild(s);});
+      rc.appendChild(top);rc.appendChild(ch);results.appendChild(rc);
+    });
+    if(pIn)pIn.classList.remove("typing");
+    if(pSave){pSave.classList.remove("ready");void pSave.offsetWidth;pSave.classList.add("ready");}
+  }
+  function run(i){
+    clearTimeout(timer);
+    chips.forEach(function(c,k){c.setAttribute("aria-pressed",k===i?"true":"false");});
+    var d=demos[i];
+    results.textContent="";note.hidden=true;
+    if(pIn)pIn.classList.add("typing");
+    if(reduce){typed.textContent=d.s;show(d);return;}
+    var n=0;typed.textContent="";
+    (function step(){
+      n+=1;typed.textContent=d.s.slice(0,n);
+      if(n<d.s.length){timer=setTimeout(step,32);}else{timer=setTimeout(function(){show(d);},220);}
+    })();
+  }
+  chips.forEach(function(c){c.addEventListener("click",function(){run(parseInt(c.getAttribute("data-i"),10));});});
+
+  function startDemo(){run(4);}
+  if(!reduce){
+    if(document.fonts&&document.fonts.ready){document.fonts.ready.then(function(){setTimeout(startDemo,380);});}
+    else{setTimeout(startDemo,500);}
+  }
+
+  /* ---------- Interactive Pieces Donut ---------- */
+  var segData=[
+    {label:"Kebutuhan · 50%",val:"Rp3.000.000",dash:"182.5 377"},
+    {label:"Keinginan · 30%",val:"Rp1.800.000",dash:"107.1 377"},
+    {label:"Tabungan · 20%",val:"Rp1.200.000",dash:"69.4 377"}
+  ];
+  var segEls=[].slice.call(document.querySelectorAll(".donut .seg"));
+  var legEls=[].slice.call(document.querySelectorAll("#pieces-legend li"));
+  var dLabel=document.getElementById("donut-label"),dVal=document.getElementById("donut-val");
+  var activeSeg=-1;
+
+  function setSeg(idx){
+    activeSeg=(activeSeg===idx)?-1:idx;
+    segEls.forEach(function(s,k){
+      s.classList.toggle("active",activeSeg===k);
+      s.classList.toggle("dim",activeSeg!==-1&&activeSeg!==k);
+    });
+    legEls.forEach(function(l,k){l.classList.toggle("active",activeSeg===k);});
+    if(activeSeg===-1){
+      dLabel.textContent="Gaji bulan ini";dVal.textContent="Rp6.000.000";
+    }else{
+      dLabel.textContent=segData[activeSeg].label;dVal.textContent=segData[activeSeg].val;
+    }
+  }
+  segEls.forEach(function(s,k){s.addEventListener("click",function(){setSeg(k);});});
+  legEls.forEach(function(l,k){l.addEventListener("click",function(){setSeg(k);});});
+
+  function animatePieces(){
+    segEls.forEach(function(s,k){s.setAttribute("stroke-dasharray",segData[k].dash);});
+    document.querySelectorAll("#pieces-legend .bar i").forEach(function(b){b.style.width=b.getAttribute("data-w");});
+  }
+
+  /* ---------- Home Mockup: Eye Toggle & Interactive 7-day Bars ---------- */
+  var homeEye=document.getElementById("home-eye");
+  var hiddenAmt=false;
+  var eyeOpen='<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
+  var eyeClosed='<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>';
+  if(homeEye){
+    homeEye.addEventListener("click",function(){
+      hiddenAmt=!hiddenAmt;
+      homeEye.setAttribute("aria-pressed",hiddenAmt?"true":"false");
+      homeEye.querySelector("svg").innerHTML=hiddenAmt?eyeClosed:eyeOpen;
+      document.querySelectorAll("[data-amt]").forEach(function(el){
+        el.textContent=hiddenAmt?"Rp•••••••":el.getAttribute("data-amt");
+      });
+    });
+  }
+
+  var barBtns=[].slice.call(document.querySelectorAll("#home-bars button"));
+  var barTip=document.getElementById("bar-tip");
+  barBtns.forEach(function(b){
+    b.addEventListener("click",function(){
+      barBtns.forEach(function(x){x.classList.remove("active");});
+      b.classList.add("active");
+      if(barTip)barTip.textContent=b.getAttribute("data-day");
+    });
+  });
+
+  function animateHomeBars(){
+    barBtns.forEach(function(b,idx){
+      setTimeout(function(){b.querySelector("i").style.height=b.getAttribute("data-h");},reduce?0:idx*45);
+    });
+  }
+
+  /* ---------- Rekap Mask Toggle ---------- */
+  var maskBtn=document.getElementById("mask-rekap"),stories=document.getElementById("stories");
+  if(maskBtn&&stories){
+    maskBtn.addEventListener("click",function(){
+      var m=stories.classList.toggle("masked");
+      maskBtn.setAttribute("aria-pressed",m?"true":"false");
+      maskBtn.textContent=m?"Tampilkan nominal":"Sembunyikan nominal";
+    });
+  }
+  function animateStories(){
+    document.querySelectorAll(".story ol .tb i").forEach(function(b){b.style.width=b.getAttribute("data-w");});
+  }
+
+  /* ---------- Scroll Reveal Observer ---------- */
+  var reveals=[].slice.call(document.querySelectorAll("[data-reveal]"));
+  if(reduce||!("IntersectionObserver" in window)){
+    reveals.forEach(function(r){r.setAttribute("data-reveal","in");});
+    animatePieces();animateHomeBars();animateStories();
+  }else{
+    var io=new IntersectionObserver(function(entries){
+      entries.forEach(function(e){
+        if(!e.isIntersecting)return;
+        e.target.setAttribute("data-reveal","in");
+        if(e.target.querySelector("#pieces-card")||e.target.id==="pieces-card")animatePieces();
+        if(e.target.querySelector("#home-bars"))animateHomeBars();
+        if(e.target.id==="stories")animateStories();
+        io.unobserve(e.target);
+      });
+    },{threshold:0.14,rootMargin:"0px 0px -40px 0px"});
+    reveals.forEach(function(r){io.observe(r);});
+  }
+})();
+</script>
 </body>
 </html>
