@@ -27,12 +27,16 @@ import com.piecer.app.util.TransactionValidationError
 import com.piecer.app.util.quickentry.CategoryCandidate
 import com.piecer.app.util.quickentry.DebtIntent
 import com.piecer.app.util.quickentry.ParsedEntry
+import com.piecer.app.util.quickentry.QuickEntryBatchLine
+import com.piecer.app.util.quickentry.QuickEntryBatchSplitter
 import com.piecer.app.util.quickentry.QuickEntryContext
 import com.piecer.app.util.quickentry.QuickEntryFlag
+import com.piecer.app.util.quickentry.QuickEntryHistorySuggestion
 import com.piecer.app.util.quickentry.QuickEntryLearningManager
 import com.piecer.app.util.quickentry.QuickEntryParseResult
 import com.piecer.app.util.quickentry.QuickEntryPipeline
 import com.piecer.app.util.quickentry.QuickEntryPreviewPolicy
+import com.piecer.app.util.quickentry.QuickEntrySuggestionMatcher
 import com.piecer.app.util.quickentry.VoiceTranscriptSelector
 import com.piecer.app.util.quickentry.WalletCandidate
 import com.piecer.app.util.validateTransactionInput
@@ -64,7 +68,9 @@ data class QuickEntryPreviewItem(
     val toWalletId: Long?,
     val dateMillis: Long,
     val note: String,
-    val flags: Set<QuickEntryFlag>
+    val flags: Set<QuickEntryFlag>,
+    val isUnreadable: Boolean = false,
+    val rawLine: String = ""
 )
 
 data class AddTransactionUiState(
@@ -79,6 +85,8 @@ data class AddTransactionUiState(
     val quickEntryDebtIntent: DebtIntent? = null,
     val quickEntryFlags: Set<QuickEntryFlag> = emptySet(),
     val quickEntryExtraEntries: List<ParsedEntry> = emptyList(),
+    val quickEntrySuggestions: List<QuickEntryHistorySuggestion> = emptyList(),
+    val quickEntryBatchTruncatedCount: Int = 0,
     val quickEntryParsedCount: Int = 0,
     val canOpenQuickEntryPreview: Boolean = false,
     val showQuickEntryPreview: Boolean = false,
@@ -126,6 +134,8 @@ private data class FormDraft(
     val quickEntryDebtIntent: DebtIntent? = null,
     val quickEntryFlags: Set<QuickEntryFlag> = emptySet(),
     val quickEntryExtraEntries: List<ParsedEntry> = emptyList(),
+    val quickEntrySuggestions: List<QuickEntryHistorySuggestion> = emptyList(),
+    val quickEntryBatchTruncatedCount: Int = 0,
     val lastParseResult: QuickEntryParseResult? = null,
     val showQuickEntryPreview: Boolean = false,
     val previewEntries: List<QuickEntryPreviewItem> = emptyList(),
@@ -291,6 +301,8 @@ class AddTransactionViewModel @Inject constructor(
             quickEntryDebtIntent = currentDraft.quickEntryDebtIntent,
             quickEntryFlags = currentDraft.quickEntryFlags,
             quickEntryExtraEntries = currentDraft.quickEntryExtraEntries,
+            quickEntrySuggestions = currentDraft.quickEntrySuggestions,
+            quickEntryBatchTruncatedCount = currentDraft.quickEntryBatchTruncatedCount,
             quickEntryParsedCount = lastResult?.entries?.size ?: 0,
             canOpenQuickEntryPreview = canPreview,
             showQuickEntryPreview = currentDraft.showQuickEntryPreview,
@@ -367,6 +379,8 @@ class AddTransactionViewModel @Inject constructor(
                     quickEntryDebtIntent = null,
                     quickEntryFlags = emptySet(),
                     quickEntryExtraEntries = emptyList(),
+                    quickEntrySuggestions = emptyList(),
+                    quickEntryBatchTruncatedCount = 0,
                     lastParseResult = null,
                     showQuickEntryPreview = false,
                     previewEntries = emptyList(),
@@ -375,7 +389,25 @@ class AddTransactionViewModel @Inject constructor(
             }
             return
         }
-        val parseResult = parseQuickEntry(text, state)
+        val context = buildQuickEntryContext(state)
+        if (QuickEntryBatchSplitter.shouldTreatAsBatch(text)) {
+            val batch = QuickEntryBatchSplitter.parseBatch(text, context, QuickEntryBatchSplitter.MAX_BATCH_ENTRIES)
+            val previewItems = buildBatchPreviewItems(batch.items, state.wallets.firstOrNull()?.id)
+            draft.update {
+                it.copy(
+                    quickEntryText = text,
+                    quickEntryActive = true,
+                    quickEntrySuggestions = emptyList(),
+                    quickEntryBatchTruncatedCount = batch.truncatedCount,
+                    quickEntryDebtIntent = null,
+                    showQuickEntryPreview = previewItems.isNotEmpty(),
+                    previewEntries = previewItems,
+                    previewValidationError = false
+                )
+            }
+            return
+        }
+        val parseResult = QuickEntryPipeline.parse(input = text, context = context)
         applyQuickEntryParseResult(text, parseResult, openPreviewIfNeeded = false)
     }
 
@@ -528,6 +560,38 @@ class AddTransactionViewModel @Inject constructor(
         }
     }
 
+    fun updatePreviewRawLine(itemId: Long, rawLine: String) {
+        val state = uiState.value
+        val context = buildQuickEntryContext(state)
+        val parsed = QuickEntryPipeline.parse(rawLine, context).entries.firstOrNull()
+        val now = System.currentTimeMillis()
+        val fallbackWalletId = state.wallets.firstOrNull()?.id
+        updatePreviewItem(itemId) { item ->
+            val validAmount = parsed?.amount?.takeIf { it > 0L }
+            if (parsed != null && validAmount != null) {
+                item.copy(
+                    amount = validAmount,
+                    type = parsed.type,
+                    categoryId = parsed.categoryId,
+                    predictedCategoryId = parsed.categoryId,
+                    categoryCandidates = parsed.categoryCandidates.take(3),
+                    walletId = parsed.walletId ?: item.walletId ?: fallbackWalletId,
+                    toWalletId = parsed.toWalletId,
+                    dateMillis = parsed.dateMillis ?: item.dateMillis.takeIf { it > 0L } ?: now,
+                    note = parsed.note,
+                    flags = parsed.flags,
+                    isUnreadable = false,
+                    rawLine = rawLine
+                )
+            } else {
+                item.copy(
+                    rawLine = rawLine,
+                    isUnreadable = true
+                )
+            }
+        }
+    }
+
     fun removePreviewEntry(itemId: Long) {
         draft.update { current ->
             val remaining = current.previewEntries.filterNot { it.id == itemId }
@@ -549,13 +613,14 @@ class AddTransactionViewModel @Inject constructor(
         }
 
         val hasInvalid = items.any { item ->
-            validateTransactionInput(
-                type = item.type,
-                amount = item.amount,
-                categoryId = item.categoryId,
-                walletId = item.walletId,
-                toWalletId = item.toWalletId
-            ) != null
+            item.isUnreadable ||
+                validateTransactionInput(
+                    type = item.type,
+                    amount = item.amount,
+                    categoryId = item.categoryId,
+                    walletId = item.walletId,
+                    toWalletId = item.toWalletId
+                ) != null
         }
         if (hasInvalid) {
             draft.update { it.copy(previewValidationError = true) }
@@ -729,12 +794,57 @@ class AddTransactionViewModel @Inject constructor(
         )
     }
 
+    fun applyQuickEntrySuggestion(suggestion: QuickEntryHistorySuggestion) {
+        val state = uiState.value
+        val parseResult = parseQuickEntry(suggestion.quickText, state)
+        val parsed = parseResult.entries.firstOrNull()
+        draft.update {
+            it.copy(
+                quickEntryText = suggestion.quickText,
+                quickEntryActive = true,
+                predictedCategoryId = suggestion.categoryId ?: parsed?.categoryId,
+                quickEntryCandidates = parsed?.categoryCandidates ?: emptyList(),
+                quickEntryWalletCandidates = parsed?.walletCandidates ?: emptyList(),
+                quickEntryReasons = parsed?.reasons ?: emptyList(),
+                quickEntrySuggestedAmount = null,
+                quickEntrySuggestedAmountReason = null,
+                quickEntryDebtIntent = null,
+                quickEntryFlags = emptySet(),
+                quickEntryExtraEntries = emptyList(),
+                quickEntrySuggestions = emptyList(),
+                quickEntryBatchTruncatedCount = 0,
+                lastParseResult = parseResult,
+                showQuickEntryPreview = false,
+                previewEntries = emptyList(),
+                previewValidationError = false,
+                type = suggestion.type,
+                amount = suggestion.amount,
+                selectedCategoryId = suggestion.categoryId ?: parsed?.categoryId,
+                selectedWalletId = suggestion.walletId ?: parsed?.walletId ?: it.selectedWalletId,
+                selectedToWalletId = null,
+                note = suggestion.note,
+                error = null
+            )
+        }
+    }
+
     fun applyQuickEntrySuggestedAmount() {
         val suggested = draft.value.quickEntrySuggestedAmount ?: return
         draft.update {
             it.copy(
                 amount = suggested,
                 quickEntryFlags = it.quickEntryFlags - QuickEntryFlag.NO_AMOUNT,
+                error = null
+            )
+        }
+    }
+
+    fun onAmountChange(amount: Long) {
+        val sanitized = amount.coerceAtLeast(0L)
+        draft.update {
+            it.copy(
+                amount = sanitized,
+                quickEntryFlags = if (sanitized > 0L) it.quickEntryFlags - QuickEntryFlag.NO_AMOUNT else it.quickEntryFlags,
                 error = null
             )
         }
@@ -792,6 +902,14 @@ class AddTransactionViewModel @Inject constructor(
         } else {
             emptyList()
         }
+        val suggestions = if (latestSettings.quickEntryLearningEnabled) {
+            QuickEntrySuggestionMatcher.match(
+                query = text,
+                suggestions = quickEntryLearningManager.historySuggestions
+            )
+        } else {
+            emptyList()
+        }
         draft.update {
             it.copy(
                 quickEntryText = text,
@@ -805,6 +923,8 @@ class AddTransactionViewModel @Inject constructor(
                 quickEntryDebtIntent = null,
                 quickEntryFlags = parsed.flags,
                 quickEntryExtraEntries = extraEntries,
+                quickEntrySuggestions = suggestions,
+                quickEntryBatchTruncatedCount = 0,
                 lastParseResult = parseResult,
                 showQuickEntryPreview = shouldPreview,
                 previewEntries = previewItems,
@@ -818,6 +938,49 @@ class AddTransactionViewModel @Inject constructor(
                 note = parsed.note,
                 error = null
             )
+        }
+    }
+
+    private fun buildBatchPreviewItems(
+        batchLines: List<QuickEntryBatchLine>,
+        fallbackWalletId: Long?
+    ): List<QuickEntryPreviewItem> {
+        val now = System.currentTimeMillis()
+        return batchLines.mapIndexed { index, line ->
+            val entry = line.parsedEntry
+            if (line.isUnreadable || entry == null) {
+                QuickEntryPreviewItem(
+                    id = index.toLong() + 1L,
+                    amount = 0L,
+                    type = TransactionType.EXPENSE,
+                    categoryId = null,
+                    predictedCategoryId = null,
+                    categoryCandidates = emptyList(),
+                    walletId = fallbackWalletId,
+                    toWalletId = null,
+                    dateMillis = now,
+                    note = "",
+                    flags = setOf(QuickEntryFlag.NO_AMOUNT),
+                    isUnreadable = true,
+                    rawLine = line.rawLine
+                )
+            } else {
+                QuickEntryPreviewItem(
+                    id = index.toLong() + 1L,
+                    amount = entry.amount ?: 0L,
+                    type = entry.type,
+                    categoryId = entry.categoryId,
+                    predictedCategoryId = entry.categoryId,
+                    categoryCandidates = entry.categoryCandidates.take(3),
+                    walletId = entry.walletId ?: fallbackWalletId,
+                    toWalletId = entry.toWalletId,
+                    dateMillis = entry.dateMillis ?: now,
+                    note = entry.note,
+                    flags = entry.flags,
+                    isUnreadable = false,
+                    rawLine = line.rawLine
+                )
+            }
         }
     }
 

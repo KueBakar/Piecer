@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
@@ -61,7 +62,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.piecer.app.R
@@ -70,6 +78,9 @@ import com.piecer.app.data.local.entity.RecurringInterval
 import com.piecer.app.data.local.entity.TransactionType
 import com.piecer.app.util.quickentry.DebtIntent
 import com.piecer.app.util.quickentry.DebtIntentAction
+import com.piecer.app.util.quickentry.QuickEntryHighlightResult
+import com.piecer.app.util.quickentry.QuickEntryTokenHighlighter
+import com.piecer.app.util.quickentry.QuickEntryTokenKind
 import com.piecer.app.ui.components.AmountText
 import com.piecer.app.ui.components.AmountTone
 import com.piecer.app.ui.components.PiecerButton
@@ -81,7 +92,10 @@ import com.piecer.app.util.TransactionValidationError
 import com.piecer.app.util.VoiceRecognitionHelper
 import com.piecer.app.util.quickentry.VoiceAvailabilityHandler
 import com.piecer.app.util.quickentry.VoiceAvailabilityState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -104,7 +118,57 @@ fun AddTransactionScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showDatePicker by remember { mutableStateOf(false) }
     var showVoiceInfoDialog by remember { mutableStateOf(false) }
+    var showQuickEntryWhyDialog by remember { mutableStateOf(false) }
+    var showQuickEntryAmountDialog by remember { mutableStateOf(false) }
+    var showQuickEntryCategoryDialog by remember { mutableStateOf(false) }
+    var showQuickEntryWalletDialog by remember { mutableStateOf(false) }
     var voiceAvailability by remember { mutableStateOf(VoiceAvailabilityState()) }
+    var highlightResult by remember {
+        mutableStateOf(QuickEntryHighlightResult(sourceText = "", spans = emptyList()))
+    }
+    val piecerColors = PiecerTheme.colors
+
+    LaunchedEffect(
+        uiState.quickEntryText,
+        uiState.type,
+        uiState.wallets,
+        uiState.expenseCategories,
+        uiState.incomeCategories
+    ) {
+        val currentText = uiState.quickEntryText
+        if (currentText.isEmpty()) {
+            highlightResult = QuickEntryHighlightResult(sourceText = "", spans = emptyList())
+            return@LaunchedEffect
+        }
+        delay(QuickEntryTokenHighlighter.DEFAULT_DEBOUNCE_MS)
+        val allCategories = uiState.expenseCategories + uiState.incomeCategories
+        val computed = withContext(Dispatchers.Default) {
+            QuickEntryTokenHighlighter.highlight(
+                rawInput = currentText,
+                type = uiState.type,
+                wallets = uiState.wallets,
+                categories = allCategories
+            )
+        }
+        highlightResult = computed
+    }
+
+    val tokenVisualTransformation = remember(
+        highlightResult,
+        piecerColors,
+        colorScheme.onSurface
+    ) {
+        QuickEntryTokenVisualTransformation(
+            highlightResult = highlightResult,
+            mintColor = piecerColors.mint,
+            coralColor = piecerColors.coral,
+            neutralAmountColor = colorScheme.onSurface,
+            categoryColor = colorScheme.onSurface,
+            walletColor = piecerColors.sky,
+            dateColor = piecerColors.amber,
+            noteColor = piecerColors.mutedText
+        )
+    }
     val quickEntryFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
     val voicePrompt = stringResource(id = R.string.voice_prompt)
     val voiceUnavailableMessage = stringResource(id = R.string.voice_unavailable_message)
@@ -261,7 +325,9 @@ fun AddTransactionScreen(
                             .focusRequester(quickEntryFocusRequester),
                         label = { Text(text = stringResource(id = R.string.tx_quick_entry_label)) },
                         placeholder = { Text(text = stringResource(id = R.string.tx_quick_entry_placeholder)) },
-                        singleLine = true,
+                        singleLine = false,
+                        maxLines = 4,
+                        visualTransformation = tokenVisualTransformation,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(
                             onDone = { viewModel.openQuickEntryPreviewIfNeeded() }
@@ -287,6 +353,108 @@ fun AddTransactionScreen(
                             unfocusedContainerColor = colorScheme.surface
                         )
                     )
+                    if (uiState.quickEntrySuggestions.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(spacing.xs))
+                        Text(
+                            text = stringResource(id = R.string.quick_entry_suggestions_label),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = piecerColors.mutedText
+                        )
+                        Spacer(modifier = Modifier.height(spacing.xxs))
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                            contentPadding = PaddingValues(vertical = spacing.xxs)
+                        ) {
+                            items(uiState.quickEntrySuggestions, key = { it.displayLabel }) { suggestion ->
+                                PiecerChip(
+                                    label = suggestion.displayLabel,
+                                    selected = false,
+                                    onClick = { viewModel.applyQuickEntrySuggestion(suggestion) }
+                                )
+                            }
+                        }
+                    }
+                    if (uiState.quickEntryText.isNotBlank() && uiState.quickEntryDebtIntent == null) {
+                        Spacer(modifier = Modifier.height(spacing.xs))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(id = R.string.quick_entry_read_as_label),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = piecerColors.mutedText
+                            )
+                            IconButton(
+                                onClick = { showQuickEntryWhyDialog = true },
+                                modifier = Modifier.size(spacing.iconLg)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Info,
+                                    contentDescription = stringResource(id = R.string.quick_entry_why_title),
+                                    tint = colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(spacing.iconMd)
+                                )
+                            }
+                        }
+                        val selectedCatName = uiState.activeCategories
+                            .firstOrNull { it.id == uiState.selectedCategoryId }?.name
+                        val selectedWalletName = uiState.wallets
+                            .firstOrNull { it.id == uiState.selectedWalletId }?.name
+                        val amountChipLabel = if (uiState.amount > 0L) {
+                            formatRupiah(uiState.amount)
+                        } else {
+                            stringResource(id = R.string.quick_entry_chip_amount_empty)
+                        }
+                        val amountChipColor = when {
+                            uiState.amount <= 0L -> colorScheme.onSurfaceVariant
+                            uiState.type == TransactionType.INCOME -> piecerColors.mint
+                            uiState.type == TransactionType.EXPENSE -> piecerColors.coral
+                            else -> colorScheme.onSurface
+                        }
+                        val categoryChipLabel = selectedCatName
+                            ?: stringResource(id = R.string.quick_entry_chip_category_empty)
+                        val walletChipLabel = selectedWalletName
+                            ?: stringResource(id = R.string.quick_entry_chip_wallet_empty)
+                        val dateChipLabel = DateUtils.formatDate(uiState.dateMillis)
+
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                            contentPadding = PaddingValues(vertical = spacing.xxs)
+                        ) {
+                            item(key = "read_as_amount") {
+                                QuickEntryReadAsChip(
+                                    label = amountChipLabel,
+                                    accentColor = amountChipColor,
+                                    onClick = { showQuickEntryAmountDialog = true }
+                                )
+                            }
+                            if (uiState.type != TransactionType.TRANSFER) {
+                                item(key = "read_as_category") {
+                                    QuickEntryReadAsChip(
+                                        label = categoryChipLabel,
+                                        accentColor = colorScheme.onSurface,
+                                        onClick = { showQuickEntryCategoryDialog = true }
+                                    )
+                                }
+                            }
+                            item(key = "read_as_wallet") {
+                                QuickEntryReadAsChip(
+                                    label = walletChipLabel,
+                                    accentColor = piecerColors.sky,
+                                    onClick = { showQuickEntryWalletDialog = true }
+                                )
+                            }
+                            item(key = "read_as_date") {
+                                QuickEntryReadAsChip(
+                                    label = dateChipLabel,
+                                    accentColor = piecerColors.amber,
+                                    onClick = { showDatePicker = true }
+                                )
+                            }
+                        }
+                    }
                     if (uiState.quickEntryDebtIntent != null) {
                         val intent = uiState.quickEntryDebtIntent!!
                         Spacer(modifier = Modifier.height(spacing.xs))
@@ -355,17 +523,6 @@ fun AddTransactionScreen(
                                 modifier = Modifier.padding(horizontal = spacing.md, vertical = spacing.sm)
                             )
                         }
-                    }
-                    if (uiState.quickEntryReasons.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(spacing.xs))
-                        Text(
-                            text = stringResource(
-                                id = R.string.quick_entry_reasons_label,
-                                uiState.quickEntryReasons.joinToString(" • ")
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colorScheme.onSurfaceVariant
-                        )
                     }
                     if (uiState.canOpenQuickEntryPreview) {
                         Spacer(modifier = Modifier.height(spacing.xs))
@@ -743,6 +900,7 @@ fun AddTransactionScreen(
             wallets = uiState.wallets,
             isSaving = uiState.isSaving,
             showValidationError = uiState.previewValidationError,
+            truncatedCount = uiState.quickEntryBatchTruncatedCount,
             onDismiss = viewModel::dismissQuickEntryPreview,
             onAmountChange = viewModel::updatePreviewAmount,
             onConvertAmbiguousMToBillion = viewModel::convertPreviewAmbiguousMToBillion,
@@ -752,8 +910,146 @@ fun AddTransactionScreen(
             onToWalletSelect = viewModel::updatePreviewToWallet,
             onDateSelect = viewModel::updatePreviewDate,
             onNoteChange = viewModel::updatePreviewNote,
+            onRawLineChange = viewModel::updatePreviewRawLine,
             onRemoveEntry = viewModel::removePreviewEntry,
             onSaveAll = { viewModel.saveAllPreviewEntries(onSaved) }
+        )
+    }
+
+    if (showQuickEntryWhyDialog) {
+        AlertDialog(
+            onDismissRequest = { showQuickEntryWhyDialog = false },
+            title = { Text(text = stringResource(id = R.string.quick_entry_why_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                    if (uiState.quickEntryReasons.isEmpty()) {
+                        Text(
+                            text = stringResource(id = R.string.quick_entry_why_empty),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    } else {
+                        uiState.quickEntryReasons.forEach { reason ->
+                            Text(
+                                text = "• $reason",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showQuickEntryWhyDialog = false }) {
+                    Text(text = stringResource(id = R.string.quick_entry_why_close))
+                }
+            }
+        )
+    }
+
+    if (showQuickEntryAmountDialog) {
+        var amountInput by remember(uiState.amount) {
+            mutableStateOf(if (uiState.amount > 0L) uiState.amount.toString() else "")
+        }
+        AlertDialog(
+            onDismissRequest = { showQuickEntryAmountDialog = false },
+            title = { Text(text = stringResource(id = R.string.quick_entry_edit_amount_title)) },
+            text = {
+                OutlinedTextField(
+                    value = amountInput,
+                    onValueChange = { raw -> amountInput = raw.filter { it.isDigit() }.take(15) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(text = stringResource(id = R.string.quick_entry_preview_amount_label)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = MaterialTheme.shapes.medium
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.onAmountChange(amountInput.toLongOrNull() ?: 0L)
+                        showQuickEntryAmountDialog = false
+                    }
+                ) {
+                    Text(text = stringResource(id = R.string.quick_entry_edit_amount_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showQuickEntryAmountDialog = false }) {
+                    Text(text = stringResource(id = R.string.tx_date_picker_cancel))
+                }
+            }
+        )
+    }
+
+    if (showQuickEntryCategoryDialog) {
+        val topCandidates = uiState.quickEntryCandidates
+            .take(3)
+            .mapNotNull { cand -> uiState.activeCategories.firstOrNull { it.id == cand.categoryId } }
+            .distinctBy { it.id }
+        var showAllCats by remember { mutableStateOf(topCandidates.isEmpty()) }
+        val displayedCats = if (showAllCats || topCandidates.isEmpty()) uiState.activeCategories else topCandidates
+        AlertDialog(
+            onDismissRequest = { showQuickEntryCategoryDialog = false },
+            title = { Text(text = stringResource(id = R.string.quick_entry_pick_category_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                    if (topCandidates.isNotEmpty() && !showAllCats) {
+                        Text(
+                            text = stringResource(id = R.string.quick_entry_pick_category_candidates),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colorScheme.onSurfaceVariant
+                        )
+                    }
+                    displayedCats.forEach { category ->
+                        PiecerChip(
+                            label = category.name,
+                            selected = category.id == uiState.selectedCategoryId,
+                            onClick = {
+                                viewModel.onCategorySelect(category.id)
+                                showQuickEntryCategoryDialog = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (topCandidates.isNotEmpty() && !showAllCats && uiState.activeCategories.size > topCandidates.size) {
+                        TextButton(onClick = { showAllCats = true }) {
+                            Text(text = stringResource(id = R.string.quick_entry_pick_category_all))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showQuickEntryCategoryDialog = false }) {
+                    Text(text = stringResource(id = R.string.tx_date_picker_cancel))
+                }
+            }
+        )
+    }
+
+    if (showQuickEntryWalletDialog) {
+        AlertDialog(
+            onDismissRequest = { showQuickEntryWalletDialog = false },
+            title = { Text(text = stringResource(id = R.string.quick_entry_pick_wallet_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                    uiState.wallets.forEach { wallet ->
+                        PiecerChip(
+                            label = wallet.name,
+                            selected = wallet.id == uiState.selectedWalletId,
+                            onClick = {
+                                viewModel.onWalletSelect(wallet.id)
+                                showQuickEntryWalletDialog = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showQuickEntryWalletDialog = false }) {
+                    Text(text = stringResource(id = R.string.tx_date_picker_cancel))
+                }
+            }
         )
     }
 }
@@ -904,6 +1200,64 @@ private fun KeypadIconButton(
                 modifier = Modifier.size(spacing.iconMd)
             )
         }
+    }
+}
+
+@Composable
+private fun QuickEntryReadAsChip(
+    label: String,
+    accentColor: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit
+) {
+    val spacing = PiecerTheme.spacing
+    val colorScheme = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.small,
+        color = colorScheme.surfaceVariant,
+        border = BorderStroke(spacing.borderWidth, accentColor.copy(alpha = 0.5f))
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = accentColor,
+            modifier = Modifier.padding(horizontal = spacing.sm, vertical = spacing.xs)
+        )
+    }
+}
+
+private class QuickEntryTokenVisualTransformation(
+    private val highlightResult: QuickEntryHighlightResult,
+    private val mintColor: androidx.compose.ui.graphics.Color,
+    private val coralColor: androidx.compose.ui.graphics.Color,
+    private val neutralAmountColor: androidx.compose.ui.graphics.Color,
+    private val categoryColor: androidx.compose.ui.graphics.Color,
+    private val walletColor: androidx.compose.ui.graphics.Color,
+    private val dateColor: androidx.compose.ui.graphics.Color,
+    private val noteColor: androidx.compose.ui.graphics.Color
+) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val raw = text.text
+        if (raw.isEmpty() || highlightResult.sourceText != raw || highlightResult.spans.isEmpty()) {
+            return TransformedText(text, OffsetMapping.Identity)
+        }
+        val builder = AnnotatedString.Builder(raw)
+        for (span in highlightResult.spans) {
+            val start = span.range.first
+            val endExclusive = span.range.last + 1
+            if (start < 0 || endExclusive > raw.length || start >= endExclusive) continue
+            val style = when (span.kind) {
+                QuickEntryTokenKind.AMOUNT_INCOME -> SpanStyle(color = mintColor, fontWeight = FontWeight.SemiBold)
+                QuickEntryTokenKind.AMOUNT_EXPENSE -> SpanStyle(color = coralColor, fontWeight = FontWeight.SemiBold)
+                QuickEntryTokenKind.AMOUNT_NEUTRAL -> SpanStyle(color = neutralAmountColor, fontWeight = FontWeight.SemiBold)
+                QuickEntryTokenKind.CATEGORY -> SpanStyle(color = categoryColor, fontWeight = FontWeight.Bold)
+                QuickEntryTokenKind.WALLET -> SpanStyle(color = walletColor, fontWeight = FontWeight.Medium)
+                QuickEntryTokenKind.DATE -> SpanStyle(color = dateColor, fontWeight = FontWeight.Medium)
+                QuickEntryTokenKind.NOTE -> SpanStyle(color = noteColor)
+            }
+            builder.addStyle(style, start, endExclusive)
+        }
+        return TransformedText(builder.toAnnotatedString(), OffsetMapping.Identity)
     }
 }
 

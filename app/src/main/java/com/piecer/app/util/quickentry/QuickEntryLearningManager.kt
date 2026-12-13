@@ -32,6 +32,10 @@ class QuickEntryLearningManager @Inject constructor(
         private set
 
     @Volatile
+    var historySuggestions: List<QuickEntryHistorySuggestion> = emptyList()
+        private set
+
+    @Volatile
     private var initialized = false
 
     suspend fun ensureInitialized() {
@@ -46,6 +50,7 @@ class QuickEntryLearningManager @Inject constructor(
             historyKeywordMap = emptyMap()
             historyWalletMap = emptyMap()
             historyAmountMap = emptyMap()
+            historySuggestions = emptyList()
             return
         }
         val transactions = transactionRepository.observeAll().first()
@@ -57,6 +62,11 @@ class QuickEntryLearningManager @Inject constructor(
             historyKeywordMap = CategoryResolver.buildHistoryKeywordMap(transactions, catsById)
             historyWalletMap = CategoryResolver.buildHistoryWalletMap(transactions, walletsById)
             historyAmountMap = CategoryResolver.buildHistoryAmountMap(transactions)
+            historySuggestions = QuickEntrySuggestionMatcher.buildFromTransactions(
+                transactions = transactions,
+                categoriesById = catsById,
+                walletsById = walletsById
+            )
         }
     }
 
@@ -99,5 +109,6 @@ class QuickEntryLearningManager @Inject constructor(
         historyKeywordMap = emptyMap()
         historyWalletMap = emptyMap()
         historyAmountMap = emptyMap()
+        historySuggestions = emptyList()
     }
 }

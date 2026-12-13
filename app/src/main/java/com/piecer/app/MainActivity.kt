@@ -1,5 +1,6 @@
 package com.piecer.app
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -122,6 +123,7 @@ import com.piecer.app.ui.theme.LocalReduceMotion
 import com.piecer.app.ui.theme.PiecerTheme
 import com.piecer.app.util.BreadcrumbLog
 import com.piecer.app.util.CrashReporter
+import com.piecer.app.util.quickentry.ShareTextSanitizer
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -150,9 +152,18 @@ class MainActivity : FragmentActivity() {
     private val pendingQuickTypeState = mutableStateOf<TransactionType?>(null)
     private val pendingFocusQuickEntryState = mutableStateOf(false)
     private val pendingVoiceEntryState = mutableStateOf(false)
+    private val pendingSharedQuickEntryTextState = mutableStateOf<String?>(null)
 
-    private fun consumeLaunchIntent(intent: android.content.Intent?) {
+    private fun consumeLaunchIntent(intent: Intent?) {
         if (intent == null) return
+        if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            val sharedText = ShareTextSanitizer.sanitize(intent.getStringExtra(Intent.EXTRA_TEXT))
+            if (sharedText != null) {
+                pendingSharedQuickEntryTextState.value = sharedText
+                pendingStartRouteState.value = PiecerRoutes.ADD_TRANSACTION
+                pendingFocusQuickEntryState.value = true
+            }
+        }
         val startRoute = intent.getStringExtra(PiecerWidgetUpdater.EXTRA_START_ROUTE)
         if (!startRoute.isNullOrBlank()) {
             pendingStartRouteState.value = startRoute
@@ -293,9 +304,13 @@ class MainActivity : FragmentActivity() {
                                 pendingQuickType = pendingQuickTypeState.value,
                                 pendingFocusQuickEntry = pendingFocusQuickEntryState.value,
                                 pendingVoiceEntry = pendingVoiceEntryState.value,
+                                pendingSharedQuickEntryText = pendingSharedQuickEntryTextState.value,
                                 onPendingLaunchHandled = {
                                     pendingStartRouteState.value = null
                                     pendingQuickTypeState.value = null
+                                },
+                                onSharedQuickEntryHandled = {
+                                    pendingSharedQuickEntryTextState.value = null
                                 },
                                 onQuickEntryFocusHandled = {
                                     pendingFocusQuickEntryState.value = false
@@ -546,9 +561,11 @@ fun PiecerApp(
     pendingQuickType: TransactionType? = null,
     pendingFocusQuickEntry: Boolean = false,
     pendingVoiceEntry: Boolean = false,
+    pendingSharedQuickEntryText: String? = null,
     onPendingLaunchHandled: () -> Unit = {},
     onQuickEntryFocusHandled: () -> Unit = {},
     onVoiceEntryHandled: () -> Unit = {},
+    onSharedQuickEntryHandled: () -> Unit = {},
     onPinConfigured: () -> Unit,
     openCrashReportRequest: Boolean = false,
     onCrashReportRequestHandled: () -> Unit = {},
@@ -592,11 +609,16 @@ fun PiecerApp(
             }
         }
     }
-    LaunchedEffect(pendingStartRoute) {
+    LaunchedEffect(pendingStartRoute, pendingSharedQuickEntryText) {
         val route = pendingStartRoute ?: return@LaunchedEffect
         if (route == PiecerRoutes.ADD_TRANSACTION) {
             addTransactionViewModel.startNew()
             pendingQuickType?.let { addTransactionViewModel.onTypeChange(it) }
+            val sharedText = pendingSharedQuickEntryText
+            if (!sharedText.isNullOrBlank()) {
+                addTransactionViewModel.onQuickEntryChange(sharedText)
+                onSharedQuickEntryHandled()
+            }
         }
         onPendingLaunchHandled()
         safeNavigateRoute(route) {

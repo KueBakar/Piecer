@@ -67,6 +67,7 @@ fun QuickEntryPreviewBottomSheet(
     wallets: List<WalletEntity>,
     isSaving: Boolean,
     showValidationError: Boolean,
+    truncatedCount: Int = 0,
     onDismiss: () -> Unit,
     onAmountChange: (Long, Long) -> Unit,
     onConvertAmbiguousMToBillion: (Long) -> Unit,
@@ -76,6 +77,7 @@ fun QuickEntryPreviewBottomSheet(
     onToWalletSelect: (Long, Long) -> Unit,
     onDateSelect: (Long, Long) -> Unit,
     onNoteChange: (Long, String) -> Unit,
+    onRawLineChange: (Long, String) -> Unit = { _, _ -> },
     onRemoveEntry: (Long) -> Unit,
     onSaveAll: () -> Unit
 ) {
@@ -108,6 +110,18 @@ fun QuickEntryPreviewBottomSheet(
                 color = colorScheme.onSurfaceVariant
             )
 
+            if (truncatedCount > 0) {
+                Spacer(modifier = Modifier.height(spacing.xs))
+                PreviewFlagBanner(
+                    message = stringResource(
+                        id = R.string.quick_entry_batch_truncated,
+                        entries.size,
+                        truncatedCount
+                    ),
+                    accentColor = PiecerTheme.colors.amber
+                )
+            }
+
             Spacer(modifier = Modifier.height(spacing.md))
 
             LazyColumn(
@@ -118,33 +132,49 @@ fun QuickEntryPreviewBottomSheet(
                 contentPadding = PaddingValues(bottom = spacing.sm)
             ) {
                 items(entries, key = { it.id }) { item ->
-                    val categoriesForType = when (item.type) {
-                        TransactionType.EXPENSE -> expenseCategories
-                        TransactionType.INCOME -> incomeCategories
-                        TransactionType.TRANSFER -> emptyList()
+                    if (item.isUnreadable) {
+                        UnreadablePreviewCard(
+                            index = entries.indexOf(item) + 1,
+                            item = item,
+                            onRawLineChange = { onRawLineChange(item.id, it) },
+                            onRemove = { onRemoveEntry(item.id) }
+                        )
+                    } else {
+                        val categoriesForType = when (item.type) {
+                            TransactionType.EXPENSE -> expenseCategories
+                            TransactionType.INCOME -> incomeCategories
+                            TransactionType.TRANSFER -> emptyList()
+                        }
+                        PreviewEntryCard(
+                            index = entries.indexOf(item) + 1,
+                            item = item,
+                            categories = categoriesForType,
+                            wallets = wallets,
+                            onAmountChange = { onAmountChange(item.id, it) },
+                            onConvertAmbiguousMToBillion = { onConvertAmbiguousMToBillion(item.id) },
+                            onTypeChange = { onTypeChange(item.id, it) },
+                            onCategorySelect = { onCategorySelect(item.id, it) },
+                            onWalletSelect = { onWalletSelect(item.id, it) },
+                            onToWalletSelect = { onToWalletSelect(item.id, it) },
+                            onOpenDatePicker = { datePickerItemId = item.id },
+                            onNoteChange = { onNoteChange(item.id, it) },
+                            onRemove = { onRemoveEntry(item.id) }
+                        )
                     }
-                    PreviewEntryCard(
-                        index = entries.indexOf(item) + 1,
-                        item = item,
-                        categories = categoriesForType,
-                        wallets = wallets,
-                        onAmountChange = { onAmountChange(item.id, it) },
-                        onConvertAmbiguousMToBillion = { onConvertAmbiguousMToBillion(item.id) },
-                        onTypeChange = { onTypeChange(item.id, it) },
-                        onCategorySelect = { onCategorySelect(item.id, it) },
-                        onWalletSelect = { onWalletSelect(item.id, it) },
-                        onToWalletSelect = { onToWalletSelect(item.id, it) },
-                        onOpenDatePicker = { datePickerItemId = item.id },
-                        onNoteChange = { onNoteChange(item.id, it) },
-                        onRemove = { onRemoveEntry(item.id) }
-                    )
                 }
             }
 
             if (showValidationError) {
                 Spacer(modifier = Modifier.height(spacing.xs))
+                val hasUnreadable = entries.any { it.isUnreadable }
                 Text(
-                    text = stringResource(id = R.string.quick_entry_preview_invalid_entry),
+                    text = stringResource(
+                        id = if (hasUnreadable) {
+                            R.string.quick_entry_preview_unreadable_error
+                        } else {
+                            R.string.quick_entry_preview_invalid_entry
+                        }
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = colorScheme.error
                 )
@@ -447,6 +477,55 @@ private fun PreviewFlagBanner(
                     Text(text = actionLabel)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun UnreadablePreviewCard(
+    index: Int,
+    item: QuickEntryPreviewItem,
+    onRawLineChange: (String) -> Unit,
+    onRemove: () -> Unit
+) {
+    val spacing = PiecerTheme.spacing
+    val colorScheme = MaterialTheme.colorScheme
+    val coral = PiecerTheme.colors.coral
+
+    PiecerCard(variant = PiecerCardVariant.Light) {
+        Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "#$index · ${stringResource(id = R.string.quick_entry_unreadable_prefix, item.rawLine)}",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = coral,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onRemove) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = stringResource(id = R.string.quick_entry_preview_delete_entry),
+                        tint = colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = item.rawLine,
+                onValueChange = onRawLineChange,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(text = stringResource(id = R.string.quick_entry_unreadable_edit_label)) },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = coral,
+                    unfocusedBorderColor = coral.copy(alpha = 0.65f)
+                )
+            )
         }
     }
 }
