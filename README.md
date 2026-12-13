@@ -18,7 +18,7 @@ PIECER adalah aplikasi pencatat keuangan Android native yang 100% gratis, offlin
 
 ## Cara Pasang (APK)
 
-1. Unduh berkas `PIECER-v<versi>.apk` dari halaman [Releases](https://github.com/KueBakar/Piecer/releases) atau halaman unduhan.
+1. Unduh berkas `PIECER-v<versi>.apk` dari halaman [Releases](https://github.com/KueBakar/Piecer/releases) atau halaman unduhan [PIECER](https://kuebakar.github.io/Piecer).
 2. Buka berkas APK tersebut di perangkat Android Anda.
 3. Jika diminta, aktifkan izin **Izinkan dari sumber ini** (*Install unknown apps*) untuk browser atau pengelola berkas Anda.
 4. **Peringatan Google Play Protect**: Karena PIECER didistribusikan secara mandiri di luar Google Play Store, Play Protect mungkin menampilkan peringatan *"Aplikasi tidak dikenal"* atau *"Play Protect tidak mengenali developer aplikasi ini"*. Pilih **Tetap pasang** (*Install anyway*) jika Anda mengunduh APK resmi dari repositori ini. Anda juga dapat memverifikasi kecocokan checksum **SHA-256** APK dengan yang tertera pada rilis.
