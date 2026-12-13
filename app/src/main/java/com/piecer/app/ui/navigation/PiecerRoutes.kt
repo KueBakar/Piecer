@@ -51,6 +51,7 @@ enum class PiecerTab(
 
 object PiecerRoutes {
     const val ADD_TRANSACTION = "add_transaction"
+    const val TRANSACTION_SUCCESS = "transaction_success"
     const val WALLETS = "wallets"
     const val BUDGETS = "budgets"
     const val GOALS = "goals"
@@ -61,6 +62,7 @@ object PiecerRoutes {
     const val SPLIT_BILL = "split_bill"
     const val NET_WORTH = "net_worth"
     const val SETTINGS = "settings"
+    const val REMINDER_SETTINGS = "reminder_settings"
     const val REMINDER_STATUS = "reminder_status"
     const val ABOUT = "about"
     const val CRASH_REPORT = "crash_report"
@@ -73,6 +75,7 @@ object PiecerRoutes {
 object PiecerDestinations {
     val fullScreenRoutes: Set<String> = setOf(
         PiecerRoutes.ADD_TRANSACTION,
+        PiecerRoutes.TRANSACTION_SUCCESS,
         PiecerRoutes.WALLETS,
         PiecerRoutes.BUDGETS,
         PiecerRoutes.GOALS,
@@ -83,6 +86,7 @@ object PiecerDestinations {
         PiecerRoutes.SPLIT_BILL,
         PiecerRoutes.NET_WORTH,
         PiecerRoutes.SETTINGS,
+        PiecerRoutes.REMINDER_SETTINGS,
         PiecerRoutes.REMINDER_STATUS,
         PiecerRoutes.ABOUT,
         PiecerRoutes.CRASH_REPORT,

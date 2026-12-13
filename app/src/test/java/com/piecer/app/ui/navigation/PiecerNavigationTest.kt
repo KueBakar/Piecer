@@ -44,6 +44,9 @@ class PiecerNavigationTest {
         val releaseRoutes = PiecerDestinations.registeredRoutes(crashDiagnosticsEnabled = false)
         assertTrue(PiecerRoutes.WRAPPED in releaseRoutes)
         assertTrue(PiecerRoutes.ADD_TRANSACTION in releaseRoutes)
+        assertTrue(PiecerRoutes.TRANSACTION_SUCCESS in releaseRoutes)
+        assertTrue(PiecerRoutes.REMINDER_SETTINGS in releaseRoutes)
+        assertTrue(PiecerRoutes.REMINDER_STATUS in releaseRoutes)
         assertFalse(PiecerRoutes.CRASH_REPORT in releaseRoutes)
         assertTrue(PiecerRoutes.CRASH_REPORT in PiecerDestinations.registeredRoutes(crashDiagnosticsEnabled = true))
     }

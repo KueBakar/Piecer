@@ -20,12 +20,11 @@ class AlarmRescheduler @Inject constructor(
     suspend fun rescheduleAll() {
         NotificationChannelHelper.ensureAllChannels(context)
 
+        settingsRepository.migrateReminderIfNeeded()
         val settings = settingsRepository.getSettings()
-        if (settings.dailyReminderEnabled) {
-            dailyReminderScheduler.schedule(
-                settings.dailyReminderHour,
-                settings.dailyReminderMinute
-            )
+        val reminderConfig = settings.toReminderConfig()
+        if (reminderConfig.enabled) {
+            dailyReminderScheduler.schedule(reminderConfig)
         } else {
             dailyReminderScheduler.cancel()
         }

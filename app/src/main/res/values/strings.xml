@@ -36,6 +36,22 @@
     <string name="tx_note_placeholder">Contoh: Makan siang, kopi, dll</string>
     <string name="tx_save">Simpan</string>
     <string name="tx_saved_snackbar">Transaksi disimpan</string>
+    <string name="tx_success_title_expense">Pengeluaran dicatat</string>
+    <string name="tx_success_title_income">Pemasukan dicatat</string>
+    <string name="tx_success_title_transfer">Transfer berhasil</string>
+    <string name="tx_success_title_batch">%1$d transaksi dicatat</string>
+    <string name="tx_success_batch_in">Masuk %1$s</string>
+    <string name="tx_success_batch_out">Keluar %1$s</string>
+    <string name="tx_success_batch_more">+%1$d transaksi lainnya</string>
+    <string name="tx_success_label_note">Catatan</string>
+    <string name="tx_success_label_pieces">Pieces</string>
+    <string name="tx_success_pieces_allocated">%1$d porsi dialokasikan</string>
+    <string name="tx_success_wallet_balance">Saldo %1$s sekarang %2$s</string>
+    <string name="tx_success_action_done">Selesai</string>
+    <string name="tx_success_action_record_again">Catat lagi</string>
+    <string name="tx_success_action_undo">Batalkan</string>
+    <string name="tx_success_action_undo_countdown">Batalkan (%1$d)</string>
+    <string name="tx_success_undone_snackbar">Dibatalkan</string>
     <string name="tx_deleted_snackbar">Transaksi dihapus</string>
     <string name="tx_backspace">Hapus angka</string>
     <string name="tx_triple_zero">000</string>
@@ -222,6 +238,11 @@
     <string name="settings_theme_system">Ikuti sistem</string>
     <string name="settings_reduce_motion">Kurangi animasi</string>
     <string name="settings_reduce_motion_desc">Nonaktifkan animasi angka dan bilah progres</string>
+    <string name="settings_confirmation_screen_label">Layar konfirmasi</string>
+    <string name="settings_confirmation_screen_desc">Tampilan setelah menyimpan transaksi baru</string>
+    <string name="settings_confirmation_complete">Lengkap</string>
+    <string name="settings_confirmation_compact">Ringkas</string>
+    <string name="settings_confirmation_off">Mati</string>
     <string name="settings_section_finance">Keuangan</string>
     <string name="settings_cycle_day_title">Mulai bulan keuangan di tanggal</string>
     <string name="settings_cycle_day_desc">Berlaku untuk Ringkasan, Anggaran, Statistik, dan Boleh Jajan</string>
@@ -774,4 +795,62 @@
     <string name="more_about_title">Tentang</string>
     <string name="more_about_desc">Versi, privasi, tautan, &amp; lisensi</string>
     <string name="nav_route_unavailable">Layar tidak tersedia</string>
+
+    <!-- Pengingat berulang -->
+    <string name="settings_reminder_manage_title">Atur jadwal &amp; ulangan</string>
+    <string name="settings_reminder_manage_desc_off">Nonaktif</string>
+    <string name="settings_reminder_manage_desc_active">%1$d waktu aktif · %2$s</string>
+    <string name="settings_reminder_manage_repeat_on">Ulangi tiap %1$d mnt</string>
+    <string name="settings_reminder_manage_repeat_off">Sekali per jadwal</string>
+    <string name="reminder_settings_title">Pengaturan Pengingat</string>
+    <string name="reminder_settings_master_title">Aktifkan pengingat</string>
+    <string name="reminder_settings_master_desc">Kirim pengingat lokal untuk mencatat keuangan</string>
+    <string name="reminder_settings_templates_header">Templat cepat</string>
+    <string name="reminder_template_once_20">Sekali sehari 20.00</string>
+    <string name="reminder_template_three_times">Tiga kali sehari</string>
+    <string name="reminder_template_after_meals">Setelah makan (12.30 dan 19.00)</string>
+    <string name="reminder_settings_slots_header">Jadwal waktu (maks. 5)</string>
+    <string name="reminder_settings_add_slot">Tambah waktu</string>
+    <string name="reminder_settings_delete_slot">Hapus waktu</string>
+    <string name="reminder_settings_days_header">Hari aktif</string>
+    <string name="reminder_day_mon">Sen</string>
+    <string name="reminder_day_tue">Sel</string>
+    <string name="reminder_day_wed">Rab</string>
+    <string name="reminder_day_thu">Kam</string>
+    <string name="reminder_day_fri">Jum</string>
+    <string name="reminder_day_sat">Sab</string>
+    <string name="reminder_day_sun">Min</string>
+    <string name="reminder_settings_repeat_header">Ulangi sampai kamu mencatat hari ini</string>
+    <string name="reminder_settings_repeat_desc">Berhenti otomatis setelah ada transaksi hari ini</string>
+    <string name="reminder_settings_repeat_interval_label">Interval ulangan</string>
+    <string name="reminder_interval_minutes">%1$d menit</string>
+    <string name="reminder_settings_repeat_max_label">Maksimal ulangan</string>
+    <string name="reminder_max_count_value">%1$dx</string>
+    <string name="reminder_settings_quiet_header">Jam tenang</string>
+    <string name="reminder_settings_quiet_desc">Tidak mengirim notifikasi di rentang ini</string>
+    <string name="reminder_settings_quiet_start">Mulai jam tenang</string>
+    <string name="reminder_settings_quiet_end">Selesai jam tenang</string>
+    <string name="reminder_status_upcoming_header">Semua jadwal berikutnya</string>
+    <string name="reminder_status_upcoming_empty">Tidak ada jadwal aktif</string>
+    <string name="reminder_status_slot_label">Jadwal %1$s</string>
+    <string name="reminder_action_log_now">Catat sekarang</string>
+    <string name="reminder_action_snooze_1h">Tunda 1 jam</string>
+    <string name="reminder_action_no_tx_today">Hari ini tidak ada</string>
+    <string name="reminder_streak_prefix">Streak %1$d hari. Catat satu transaksi untuk menjaganya.</string>
+    <string-array name="reminder_friendly_messages">
+        <item>Ada pengeluaran atau pemasukan hari ini? Yuk catat sebentar.</item>
+        <item>Luangkan 10 detik untuk mencatat transaksi hari ini ya.</item>
+        <item>Catatan kecil hari ini bikin keuanganmu tetap rapi besok.</item>
+        <item>Sudah jajan atau bayar sesuatu hari ini? Ayo simpan catatannya.</item>
+        <item>Waktunya cek dompet dan catat transaksi hari ini dengan santai.</item>
+        <item>Satu catatan hari ini membantu kamu melihat arus uang lebih jelas.</item>
+        <item>Halo! Ada transaksi yang belum sempat dicatat hari ini?</item>
+        <item>Biar tidak lupa nanti, yuk catat pemasukan atau pengeluaranmu sekarang.</item>
+        <item>Langkah kecil yang konsisten: catat transaksi hari ini kalau ada.</item>
+        <item>Keuangan yang tenang dimulai dari catatan sederhana hari ini.</item>
+        <item>Masih ingat transaksi terakhirmu hari ini? Yuk catat dulu.</item>
+        <item>Kalau hari ini ada transaksi, yuk tulis di Piecer sekarang.</item>
+        <item>Setiap rupiah berarti. Catat transaksi hari ini bila ada ya.</item>
+        <item>Istirahat sejenak dan rapikan catatan keuangan hari ini yuk.</item>
+    </string-array>
 </resources>

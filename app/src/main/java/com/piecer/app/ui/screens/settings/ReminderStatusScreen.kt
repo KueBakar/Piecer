@@ -113,14 +113,16 @@ fun ReminderStatusScreen(
     }
     val zoneId = remember { ZoneId.systemDefault() }
 
-    val nextScheduleText = if (settings.dailyReminderEnabled) {
-        val nextMillis = ReminderScheduleCalculator.nextDailyTriggerMillis(
-            hour = settings.dailyReminderHour,
-            minute = settings.dailyReminderMinute,
+    val upcomingTriggers = remember(settings, refreshTick) {
+        ReminderScheduleCalculator.allNextSlotTriggers(
+            config = settings.toReminderConfig(),
             nowMillis = System.currentTimeMillis(),
             zoneId = zoneId
         )
-        Instant.ofEpochMilli(nextMillis).atZone(zoneId).format(dateTimeFormatter)
+    }
+
+    val nextScheduleText = if (upcomingTriggers.isNotEmpty()) {
+        Instant.ofEpochMilli(upcomingTriggers.first().second).atZone(zoneId).format(dateTimeFormatter)
     } else {
         stringResource(id = R.string.reminder_status_next_schedule_off)
     }
@@ -281,6 +283,48 @@ fun ReminderStatusScreen(
                             value = manufacturerText,
                             isPositive = null
                         )
+                    }
+                }
+            }
+
+            item {
+                Text(
+                    text = stringResource(id = R.string.reminder_status_upcoming_header),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colorScheme.onSurfaceVariant
+                )
+            }
+
+            item {
+                PiecerCard(variant = PiecerCardVariant.Light) {
+                    if (upcomingTriggers.isEmpty()) {
+                        Text(
+                            text = stringResource(id = R.string.reminder_status_upcoming_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                            upcomingTriggers.forEachIndexed { idx, (slot, triggerMillis) ->
+                                if (idx > 0) {
+                                    HorizontalDivider(color = colorScheme.outlineVariant)
+                                }
+                                val slotTimeLabel = String.format(
+                                    Locale.getDefault(),
+                                    "%02d:%02d",
+                                    slot.hour,
+                                    slot.minute
+                                )
+                                val triggerFormatted = Instant.ofEpochMilli(triggerMillis)
+                                    .atZone(zoneId)
+                                    .format(dateTimeFormatter)
+                                StatusRow(
+                                    label = stringResource(id = R.string.reminder_status_slot_label, slotTimeLabel),
+                                    value = triggerFormatted,
+                                    isPositive = true
+                                )
+                            }
+                        }
                     }
                 }
             }

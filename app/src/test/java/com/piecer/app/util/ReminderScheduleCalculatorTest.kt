@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -116,5 +117,202 @@ class ReminderScheduleCalculatorTest {
         assertTrue(ReminderScheduleCalculator.shouldRestoreAlarms("android.intent.action.TIMEZONE_CHANGED"))
         assertFalse(ReminderScheduleCalculator.shouldRestoreAlarms("android.intent.action.AIRPLANE_MODE"))
         assertFalse(ReminderScheduleCalculator.shouldRestoreAlarms(null))
+    }
+
+    @Test
+    fun nextReminderTriggerMillis_respectsSelectedDaysAndMultipleSlots() {
+        val zone = ZoneId.of("Asia/Jakarta")
+        // 2026-05-08 is Friday (dayOfWeek = 5). Enable Mon(1) and Wed(3) only.
+        val fridayMorning = ZonedDateTime.of(2026, 5, 8, 9, 0, 0, 0, zone)
+        val config = ReminderConfig(
+            enabled = true,
+            slots = listOf(
+                ReminderTimeSlot(id = 0, hour = 12, minute = 30, enabled = true),
+                ReminderTimeSlot(id = 1, hour = 19, minute = 0, enabled = false),
+                ReminderTimeSlot(id = 2, hour = 20, minute = 0, enabled = true)
+            ),
+            daysOfWeek = setOf(1, 3),
+            quietHoursEnabled = false
+        )
+
+        val trigger = ReminderScheduleCalculator.nextReminderTriggerMillis(
+            config = config,
+            nowMillis = fridayMorning.toInstant().toEpochMilli(),
+            zoneId = zone
+        )
+        // Next Monday is 2026-05-11 at 12:30
+        val expectedMonday = ZonedDateTime.of(2026, 5, 11, 12, 30, 0, 0, zone)
+        assertEquals(expectedMonday.toInstant().toEpochMilli(), trigger)
+    }
+
+    @Test
+    fun isInQuietHours_handlesMidnightCrossingAndSameDay() {
+        // Crossing midnight: 22:00 - 06:00
+        assertTrue(ReminderScheduleCalculator.isInQuietHours(java.time.LocalTime.of(22, 0), 22, 0, 6, 0))
+        assertTrue(ReminderScheduleCalculator.isInQuietHours(java.time.LocalTime.of(23, 30), 22, 0, 6, 0))
+        assertTrue(ReminderScheduleCalculator.isInQuietHours(java.time.LocalTime.of(2, 15), 22, 0, 6, 0))
+        assertFalse(ReminderScheduleCalculator.isInQuietHours(java.time.LocalTime.of(6, 0), 22, 0, 6, 0))
+        assertFalse(ReminderScheduleCalculator.isInQuietHours(java.time.LocalTime.of(12, 0), 22, 0, 6, 0))
+
+        // Same-day: 13:00 - 15:00
+        assertTrue(ReminderScheduleCalculator.isInQuietHours(java.time.LocalTime.of(14, 0), 13, 0, 15, 0))
+        assertFalse(ReminderScheduleCalculator.isInQuietHours(java.time.LocalTime.of(15, 0), 13, 0, 15, 0))
+    }
+
+    @Test
+    fun nextReminderTriggerMillis_skipsQuietHourSlotsAndRespectsTimezone() {
+        val wib = ZoneId.of("Asia/Jakarta")
+        val wita = ZoneId.of("Asia/Makassar")
+        val nowWib = ZonedDateTime.of(2026, 6, 15, 19, 30, 0, 0, wib)
+
+        val config = ReminderConfig(
+            enabled = true,
+            slots = listOf(
+                ReminderTimeSlot(id = 0, hour = 23, minute = 0, enabled = true), // inside quiet 22..06 -> skipped
+                ReminderTimeSlot(id = 1, hour = 20, minute = 0, enabled = true)
+            ),
+            daysOfWeek = ReminderConfig.ALL_DAYS_OF_WEEK,
+            quietHoursEnabled = true,
+            quietStartHour = 22,
+            quietStartMinute = 0,
+            quietEndHour = 6,
+            quietEndMinute = 0
+        )
+
+        val nextWib = ReminderScheduleCalculator.nextReminderTriggerMillis(config, nowWib.toInstant().toEpochMilli(), wib)!!
+        val nextWita = ReminderScheduleCalculator.nextReminderTriggerMillis(config, nowWib.toInstant().toEpochMilli(), wita)!!
+
+        assertEquals(15, Instant.ofEpochMilli(nextWib).atZone(wib).dayOfMonth)
+        assertEquals(20, Instant.ofEpochMilli(nextWib).atZone(wib).hour)
+        // 19:30 WIB = 20:30 WITA -> 20:00 WITA is tomorrow (16th)
+        assertEquals(16, Instant.ofEpochMilli(nextWita).atZone(wita).dayOfMonth)
+    }
+
+    @Test
+    fun repeatChain_stopsAtMaxCountQuietHoursMidnightAndLoggedToday() {
+        val zone = ZoneId.of("Asia/Jakarta")
+        val afternoon = ZonedDateTime.of(2026, 5, 10, 18, 0, 0, 0, zone).toInstant().toEpochMilli()
+
+        // Stops when already logged today or marked no-tx today
+        assertFalse(
+            ReminderScheduleCalculator.shouldFireReminder(
+                hasTransactionToday = true,
+                isNoTransactionToday = false,
+                nowMillis = afternoon,
+                quietHoursEnabled = true,
+                quietStartHour = 22,
+                quietStartMinute = 0,
+                quietEndHour = 6,
+                quietEndMinute = 0,
+                zoneId = zone
+            )
+        )
+        assertFalse(
+            ReminderScheduleCalculator.shouldFireReminder(
+                hasTransactionToday = false,
+                isNoTransactionToday = true,
+                nowMillis = afternoon,
+                quietHoursEnabled = true,
+                quietStartHour = 22,
+                quietStartMinute = 0,
+                quietEndHour = 6,
+                quietEndMinute = 0,
+                zoneId = zone
+            )
+        )
+
+        // Schedules within limit & outside quiet hours
+        val repeat1 = ReminderScheduleCalculator.nextRepeatTriggerMillis(
+            nowMillis = afternoon,
+            intervalMinutes = 60,
+            currentRepeatCount = 0,
+            maxRepeats = 2,
+            quietHoursEnabled = true,
+            quietStartHour = 22,
+            quietStartMinute = 0,
+            quietEndHour = 6,
+            quietEndMinute = 0,
+            zoneId = zone
+        )
+        assertEquals(afternoon + 60 * 60_000L, repeat1)
+
+        // Stops at max count
+        assertNull(
+            ReminderScheduleCalculator.nextRepeatTriggerMillis(
+                nowMillis = afternoon,
+                intervalMinutes = 60,
+                currentRepeatCount = 2,
+                maxRepeats = 2,
+                quietHoursEnabled = true,
+                quietStartHour = 22,
+                quietStartMinute = 0,
+                quietEndHour = 6,
+                quietEndMinute = 0,
+                zoneId = zone
+            )
+        )
+
+        // Stops when next repeat falls into quiet hours (21:30 + 60m = 22:30)
+        val lateEvening = ZonedDateTime.of(2026, 5, 10, 21, 30, 0, 0, zone).toInstant().toEpochMilli()
+        assertNull(
+            ReminderScheduleCalculator.nextRepeatTriggerMillis(
+                nowMillis = lateEvening,
+                intervalMinutes = 60,
+                currentRepeatCount = 0,
+                maxRepeats = 3,
+                quietHoursEnabled = true,
+                quietStartHour = 22,
+                quietStartMinute = 0,
+                quietEndHour = 6,
+                quietEndMinute = 0,
+                zoneId = zone
+            )
+        )
+
+        // Snooze 1 hour
+        assertEquals(afternoon + 3_600_000L, ReminderScheduleCalculator.snoozeTriggerMillis(afternoon))
+    }
+
+    @Test
+    fun migrateLegacy_preservesEnabledHourMinuteAndAllDays() {
+        val migrated = ReminderScheduleCalculator.migrateLegacy(enabled = true, hour = 19, minute = 45)
+        assertTrue(migrated.enabled)
+        assertEquals(1, migrated.slots.size)
+        assertEquals(19, migrated.slots.first().hour)
+        assertEquals(45, migrated.slots.first().minute)
+        assertTrue(migrated.slots.first().enabled)
+        assertEquals(ReminderConfig.ALL_DAYS_OF_WEEK, migrated.daysOfWeek)
+    }
+
+    @Test
+    fun templates_andStreakCalculation_workCorrectly() {
+        assertEquals(1, ReminderScheduleCalculator.applyTemplate(ReminderTemplate.ONCE_20_00).size)
+        assertEquals(3, ReminderScheduleCalculator.applyTemplate(ReminderTemplate.THREE_TIMES).size)
+        val afterMeals = ReminderScheduleCalculator.applyTemplate(ReminderTemplate.AFTER_MEALS)
+        assertEquals(listOf(12 to 30, 19 to 0), afterMeals.map { it.hour to it.minute })
+
+        val today = java.time.LocalDate.of(2026, 5, 10)
+        val txDates = setOf(today.minusDays(1), today.minusDays(2), today.minusDays(4))
+        val noTxDates = setOf(today.minusDays(3))
+        // 4 consecutive days (9, 8, 7, 6) preserved via noTxDates on May 7
+        assertEquals(4, ReminderScheduleCalculator.calculateStreakDays(txDates, noTxDates, today))
+    }
+
+    @Test
+    fun messagePicker_rotatesWithoutConsecutiveRepeatAndIncludesStreak() {
+        val messages = (1..12).map { "Pesan $it" }
+        var lastIndex = 3
+        repeat(25) { step ->
+            val picked = ReminderMessagePicker.pickMessage(
+                messages = messages,
+                lastIndex = lastIndex,
+                streakDays = 6,
+                streakPrefixTemplate = "Streak %d hari. Catat satu transaksi untuk menjaganya.",
+                randomIndex = { bound -> step % bound }
+            )
+            assertTrue("Tidak boleh mengulang indeks berurutan", picked.index != lastIndex)
+            assertTrue(picked.text.startsWith("Streak 6 hari. Catat satu transaksi untuk menjaganya."))
+            lastIndex = picked.index
+        }
     }
 }

@@ -62,6 +62,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.piecer.app.data.local.entity.TransactionType
+import com.piecer.app.data.preferences.ConfirmationScreenMode
 import com.piecer.app.data.preferences.ThemeMode
 import com.piecer.app.ui.components.ScrollHeaderDivider
 import com.piecer.app.ui.components.SplashAnimation
@@ -75,6 +76,9 @@ import com.piecer.app.ui.navigation.LocalBottomNavContentPadding
 import com.piecer.app.ui.navigation.safeNavigate
 import com.piecer.app.ui.screens.addtransaction.AddTransactionScreen
 import com.piecer.app.ui.screens.addtransaction.AddTransactionViewModel
+import com.piecer.app.ui.screens.addtransaction.CompactConfirmationBar
+import com.piecer.app.ui.screens.addtransaction.TransactionSuccessPayload
+import com.piecer.app.ui.screens.addtransaction.TransactionSuccessScreen
 import com.piecer.app.ui.screens.budgets.BudgetsScreen
 import com.piecer.app.ui.screens.budgets.BudgetsViewModel
 import com.piecer.app.ui.screens.categories.CategoriesScreen
@@ -96,6 +100,7 @@ import com.piecer.app.ui.screens.recurring.RecurringViewModel
 import com.piecer.app.ui.screens.security.LockScreen
 import com.piecer.app.ui.screens.settings.AboutScreen
 import com.piecer.app.ui.screens.settings.CrashReportScreen
+import com.piecer.app.ui.screens.settings.ReminderSettingsScreen
 import com.piecer.app.ui.screens.settings.ReminderStatusScreen
 import com.piecer.app.ui.screens.settings.ReminderStatusViewModel
 import com.piecer.app.ui.screens.settings.SettingsScreen
@@ -161,6 +166,13 @@ class MainActivity : FragmentActivity() {
         }
         if (intent.getBooleanExtra(PiecerWidgetUpdater.EXTRA_LAUNCH_VOICE_ENTRY, false)) {
             pendingVoiceEntryState.value = true
+        }
+        val dismissNotifId = intent.getIntExtra(
+            com.piecer.app.util.DailyReminderScheduler.EXTRA_DISMISS_REMINDER_NOTIF_ID,
+            -1
+        )
+        if (dismissNotifId > 0) {
+            androidx.core.app.NotificationManagerCompat.from(this).cancel(dismissNotifId)
         }
     }
 
@@ -594,6 +606,10 @@ fun PiecerApp(
     val isFullScreen = currentRoute in PiecerDestinations.fullScreenRoutes
 
     val savedMessage = stringResource(id = R.string.tx_saved_snackbar)
+    val undoneMessage = stringResource(id = R.string.tx_success_undone_snackbar)
+    val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+    val pendingSuccessPayload by addTransactionViewModel.pendingSuccessPayload.collectAsStateWithLifecycle()
+    var compactBarPayload by remember { mutableStateOf<TransactionSuccessPayload?>(null) }
     val deletedMessage = stringResource(id = R.string.tx_deleted_snackbar)
     val walletSavedMessage = stringResource(id = R.string.wallets_saved_snackbar)
     val walletDeletedMessage = stringResource(id = R.string.wallets_deleted_snackbar)
@@ -893,6 +909,11 @@ fun PiecerApp(
                     viewModel = settingsViewModel,
                     onBack = { navController.popBackStack() },
                     onPinConfigured = onPinConfigured,
+                    onOpenReminderSettings = {
+                        safeNavigateRoute(PiecerRoutes.REMINDER_SETTINGS) {
+                            launchSingleTop = true
+                        }
+                    },
                     onOpenReminderStatus = {
                         safeNavigateRoute(PiecerRoutes.REMINDER_STATUS) {
                             launchSingleTop = true
@@ -921,6 +942,17 @@ fun PiecerApp(
                             safeNavigateRoute(PiecerRoutes.WRAPPED) {
                                 launchSingleTop = true
                             }
+                        }
+                    }
+                )
+            }
+            composable(PiecerRoutes.REMINDER_SETTINGS) {
+                ReminderSettingsScreen(
+                    viewModel = settingsViewModel,
+                    onBack = { navController.popBackStack() },
+                    onOpenReminderStatus = {
+                        safeNavigateRoute(PiecerRoutes.REMINDER_STATUS) {
+                            launchSingleTop = true
                         }
                     }
                 )
@@ -954,10 +986,20 @@ fun PiecerApp(
                 AddTransactionScreen(
                     viewModel = addTransactionViewModel,
                     onClose = { navController.popBackStack() },
-                    onSaved = {
-                        navController.popBackStack()
-                        scope.launch {
-                            snackbarHostState.showSnackbar(savedMessage)
+                    onSaved = { payload ->
+                        if (payload == null) {
+                            navController.popBackStack()
+                            scope.launch {
+                                snackbarHostState.showSnackbar(savedMessage)
+                            }
+                        } else if (settingsUiState.settings.confirmationScreenMode == ConfirmationScreenMode.COMPACT) {
+                            compactBarPayload = payload
+                            navController.popBackStack()
+                        } else {
+                            safeNavigateRoute(PiecerRoutes.TRANSACTION_SUCCESS) {
+                                popUpTo(PiecerRoutes.ADD_TRANSACTION) { inclusive = true }
+                                launchSingleTop = true
+                            }
                         }
                     },
                     focusQuickEntry = pendingFocusQuickEntry,
@@ -966,8 +1008,66 @@ fun PiecerApp(
                     onVoiceEntryHandled = onVoiceEntryHandled
                 )
             }
+            composable(
+                route = PiecerRoutes.TRANSACTION_SUCCESS,
+                enterTransition = { fadeIn(animationSpec = tween(180)) },
+                exitTransition = { fadeOut(animationSpec = tween(180)) },
+                popEnterTransition = { fadeIn(animationSpec = tween(180)) },
+                popExitTransition = { fadeOut(animationSpec = tween(180)) }
+            ) {
+                val payload = pendingSuccessPayload
+                if (payload == null) {
+                    LaunchedEffect(Unit) {
+                        navController.popBackStack()
+                    }
+                } else {
+                    TransactionSuccessScreen(
+                        payload = payload,
+                        onDone = {
+                            addTransactionViewModel.clearPendingSuccessPayload()
+                            navController.popBackStack()
+                        },
+                        onRecordAgain = { type ->
+                            addTransactionViewModel.clearPendingSuccessPayload()
+                            addTransactionViewModel.startNew(type)
+                            safeNavigateRoute(PiecerRoutes.ADD_TRANSACTION) {
+                                popUpTo(PiecerRoutes.TRANSACTION_SUCCESS) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        },
+                        onUndo = {
+                            addTransactionViewModel.undoPendingConfirmation {
+                                navController.popBackStack()
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(undoneMessage)
+                                }
+                            }
+                        },
+                        onCommit = {
+                            addTransactionViewModel.commitPendingConfirmation()
+                        }
+                    )
+                }
+            }
         }
             }
+            CompactConfirmationBar(
+                payload = compactBarPayload,
+                onUndo = {
+                    compactBarPayload = null
+                    addTransactionViewModel.undoPendingConfirmation {
+                        scope.launch {
+                            snackbarHostState.showSnackbar(undoneMessage)
+                        }
+                    }
+                },
+                onDismiss = { compactBarPayload = null },
+                onCommit = { addTransactionViewModel.commitPendingConfirmation() },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = spacing.screenPadding)
+                    .padding(bottom = bottomNavContentPadding + spacing.sm)
+            )
             if (!isFullScreen) {
                 PiecerBottomBar(
                     currentRoute = currentRoute,

@@ -35,15 +35,18 @@ import com.piecer.app.util.quickentry.QuickEntryPreviewPolicy
 import com.piecer.app.util.quickentry.VoiceTranscriptSelector
 import com.piecer.app.util.validateTransactionInput
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 import javax.inject.Inject
@@ -133,7 +136,7 @@ private data class FormDraft(
 class AddTransactionViewModel @Inject constructor(
     private val transactionRepository: TransactionRepository,
     categoryRepository: CategoryRepository,
-    walletRepository: WalletRepository,
+    private val walletRepository: WalletRepository,
     private val pieceRepository: PieceRepository,
     private val recurringRepository: RecurringRepository,
     private val settingsRepository: SettingsRepository,
@@ -145,6 +148,67 @@ class AddTransactionViewModel @Inject constructor(
 
     @Volatile
     private var latestSettings: AppSettings = AppSettings()
+
+    private val _pendingSuccessPayload = MutableStateFlow<TransactionSuccessPayload?>(null)
+    val pendingSuccessPayload: StateFlow<TransactionSuccessPayload?> = _pendingSuccessPayload.asStateFlow()
+    private var activeCoordinator: UndoCommitCoordinator? = null
+
+    fun commitPendingConfirmation() {
+        val coordinator = activeCoordinator ?: return
+        val state = uiState.value
+        val allCategories = state.expenseCategories + state.incomeCategories
+        coordinator.tryCommit(
+            onSaveLearning = { payloads ->
+                viewModelScope.launch {
+                    withContext(NonCancellable) {
+                        for (p in payloads) {
+                            quickEntryLearningManager.learnFromSave(
+                                note = p.note,
+                                chosenCategoryId = p.chosenCategoryId,
+                                predictedCategoryId = p.predictedCategoryId,
+                                categories = allCategories,
+                                walletId = p.walletId
+                            )
+                        }
+                    }
+                }
+            },
+            onEvaluateBudgets = { hasExpense, nowMillis ->
+                if (hasExpense) {
+                    viewModelScope.launch {
+                        withContext(NonCancellable) {
+                            budgetNotificationHelper.evaluateCurrentMonthBudgets(nowMillis)
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    fun undoPendingConfirmation(onUndone: () -> Unit) {
+        val coordinator = activeCoordinator ?: return
+        val handled = coordinator.tryUndo { commit ->
+            viewModelScope.launch {
+                withContext(NonCancellable) {
+                    transactionRepository.undoSavedTransactions(
+                        transactionIds = commit.savedTransactionIds,
+                        recurringId = commit.savedRecurringId
+                    )
+                }
+                _pendingSuccessPayload.value = null
+                activeCoordinator = null
+                onUndone()
+            }
+        }
+        if (!handled) {
+            _pendingSuccessPayload.value = null
+            activeCoordinator = null
+        }
+    }
+
+    fun clearPendingSuccessPayload() {
+        _pendingSuccessPayload.value = null
+    }
 
     init {
         viewModelScope.launch {
@@ -451,7 +515,7 @@ class AddTransactionViewModel @Inject constructor(
         }
     }
 
-    fun saveAllPreviewEntries(onSaved: () -> Unit) {
+    fun saveAllPreviewEntries(onSaved: (TransactionSuccessPayload?) -> Unit) {
         val state = uiState.value
         if (state.isSaving) return
         val items = state.previewEntries
@@ -478,12 +542,17 @@ class AddTransactionViewModel @Inject constructor(
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val allCategories = state.expenseCategories + state.incomeCategories
+            val catsById = allCategories.associateBy { it.id }
+            val walletsById = state.wallets.associateBy { it.id }
             var hasExpense = false
+            val savedIds = ArrayList<Long>(items.size)
+            val learningPayloads = ArrayList<PendingLearningPayload>(items.size)
+            val batchItems = ArrayList<SuccessBatchItem>(items.size)
 
             for (item in items) {
                 val walletId = item.walletId ?: continue
                 if (item.type == TransactionType.EXPENSE) hasExpense = true
-                transactionRepository.insert(
+                val insertedId = transactionRepository.insert(
                     TransactionEntity(
                         id = 0L,
                         amount = item.amount,
@@ -496,17 +565,91 @@ class AddTransactionViewModel @Inject constructor(
                         createdAt = now
                     )
                 )
-                quickEntryLearningManager.learnFromSave(
-                    note = item.note,
-                    chosenCategoryId = if (item.type == TransactionType.TRANSFER) null else item.categoryId,
-                    predictedCategoryId = item.predictedCategoryId,
-                    categories = allCategories,
-                    walletId = walletId
+                savedIds.add(insertedId)
+                val catId = if (item.type == TransactionType.TRANSFER) null else item.categoryId
+                learningPayloads.add(
+                    PendingLearningPayload(
+                        note = item.note,
+                        chosenCategoryId = catId,
+                        predictedCategoryId = item.predictedCategoryId,
+                        walletId = walletId
+                    )
+                )
+                batchItems.add(
+                    SuccessBatchItem(
+                        type = item.type,
+                        amount = item.amount,
+                        categoryName = catId?.let { catsById[it]?.name },
+                        walletName = walletsById[walletId]?.name.orEmpty(),
+                        toWalletName = item.toWalletId?.let { walletsById[it]?.name },
+                        note = item.note.trim()
+                    )
                 )
             }
 
-            if (hasExpense) {
-                budgetNotificationHelper.evaluateCurrentMonthBudgets(now)
+            val behavior = resolveConfirmationBehavior(
+                mode = latestSettings.confirmationScreenMode,
+                isEditing = false
+            )
+            val commitData = PendingConfirmationCommit(
+                savedTransactionIds = savedIds,
+                savedRecurringId = null,
+                hasExpense = hasExpense,
+                nowMillis = now,
+                learningPayloads = learningPayloads
+            )
+
+            val payload: TransactionSuccessPayload? = if (behavior == ConfirmationBehavior.SNACKBAR) {
+                for (p in learningPayloads) {
+                    quickEntryLearningManager.learnFromSave(
+                        note = p.note,
+                        chosenCategoryId = p.chosenCategoryId,
+                        predictedCategoryId = p.predictedCategoryId,
+                        categories = allCategories,
+                        walletId = p.walletId
+                    )
+                }
+                if (hasExpense) {
+                    budgetNotificationHelper.evaluateCurrentMonthBudgets(now)
+                }
+                null
+            } else if (items.size == 1) {
+                val single = items.first()
+                val wId = single.walletId ?: 0L
+                val balanceAfter = walletRepository.observeWalletWithBalance(wId).first()?.currentBalance ?: 0L
+                val toBalanceAfter = single.toWalletId?.let { toId ->
+                    walletRepository.observeWalletWithBalance(toId).first()?.currentBalance
+                }
+                val delta = when (single.type) {
+                    TransactionType.EXPENSE -> -single.amount
+                    TransactionType.INCOME -> single.amount
+                    TransactionType.TRANSFER -> single.amount
+                }
+                TransactionSuccessPayload.Single(
+                    type = single.type,
+                    amount = single.amount,
+                    categoryName = if (single.type == TransactionType.TRANSFER) null else single.categoryId?.let { catsById[it]?.name },
+                    walletName = walletsById[wId]?.name.orEmpty(),
+                    toWalletName = single.toWalletId?.let { walletsById[it]?.name },
+                    walletBalanceAfter = balanceAfter,
+                    toWalletBalanceAfter = toBalanceAfter,
+                    walletBalanceDelta = delta,
+                    dateMillis = single.dateMillis,
+                    note = single.note.trim(),
+                    pieceAllocationsCount = 0,
+                    commit = commitData
+                )
+            } else {
+                TransactionSuccessPayload.Batch(
+                    summary = summarizeBatchItems(batchItems),
+                    primaryType = items.first().type,
+                    commit = commitData
+                )
+            }
+
+            if (payload != null) {
+                activeCoordinator = UndoCommitCoordinator(payload.commit)
+                _pendingSuccessPayload.value = payload
             }
 
             draft.update {
@@ -517,7 +660,7 @@ class AddTransactionViewModel @Inject constructor(
                     previewValidationError = false
                 )
             }
-            onSaved()
+            onSaved(payload)
         }
     }
 
@@ -695,7 +838,7 @@ class AddTransactionViewModel @Inject constructor(
         draft.update { it.copy(note = note) }
     }
 
-    fun save(onSaved: () -> Unit) {
+    fun save(onSaved: (TransactionSuccessPayload?) -> Unit) {
         val state = uiState.value
         if (state.isSaving) return
 
@@ -712,10 +855,15 @@ class AddTransactionViewModel @Inject constructor(
         }
 
         val walletId = state.selectedWalletId ?: return
+        val isEditing = state.editingId != null
         draft.update { it.copy(isSaving = true, error = null) }
 
         viewModelScope.launch {
             val now = System.currentTimeMillis()
+            val allCategories = state.expenseCategories + state.incomeCategories
+            val catsById = allCategories.associateBy { it.id }
+            val walletsById = state.wallets.associateBy { it.id }
+
             val entity = TransactionEntity(
                 id = state.editingId ?: 0L,
                 amount = state.amount,
@@ -727,13 +875,14 @@ class AddTransactionViewModel @Inject constructor(
                 note = state.note.trim(),
                 createdAt = state.editingCreatedAt ?: now
             )
-            val savedId = if (state.editingId != null) {
+            val savedId = if (isEditing) {
                 transactionRepository.update(entity)
-                state.editingId
+                state.editingId!!
             } else {
                 transactionRepository.insert(entity)
             }
 
+            var pieceAllocationsCount = 0
             if (entity.type == TransactionType.INCOME && state.splitToPieces && state.pieces.isNotEmpty()) {
                 val allocations = PieceCalculator.allocateIncomeToPieces(entity.amount, state.pieces)
                     .map { alloc ->
@@ -744,12 +893,14 @@ class AddTransactionViewModel @Inject constructor(
                             createdAt = now
                         )
                     }
+                pieceAllocationsCount = allocations.size
                 pieceRepository.saveAllocationsForTransaction(savedId, allocations)
-            } else if (state.editingId != null) {
+            } else if (isEditing) {
                 pieceRepository.deleteAllocationsForTransaction(savedId)
             }
 
-            if (state.editingId == null && state.makeRecurring) {
+            var savedRecurringId: Long? = null
+            if (!isEditing && state.makeRecurring) {
                 val zone = ZoneId.systemDefault()
                 val txDate = Instant.ofEpochMilli(entity.date).atZone(zone).toLocalDate()
                 val nextDue = RecurringCalculator.calculateNextDueDate(
@@ -759,7 +910,7 @@ class AddTransactionViewModel @Inject constructor(
                     dayOfWeek = if (state.recurringInterval == RecurringInterval.WEEKLY) txDate.dayOfWeek.value else null,
                     zoneId = zone
                 )
-                recurringRepository.insert(
+                savedRecurringId = recurringRepository.insert(
                     RecurringEntity(
                         type = entity.type,
                         amount = entity.amount,
@@ -778,44 +929,127 @@ class AddTransactionViewModel @Inject constructor(
                 )
             }
 
-            if (entity.type == TransactionType.EXPENSE) {
-                budgetNotificationHelper.evaluateCurrentMonthBudgets(now)
-            }
+            val savedIds = mutableListOf(savedId)
+            val batchItems = mutableListOf(
+                SuccessBatchItem(
+                    type = entity.type,
+                    amount = entity.amount,
+                    categoryName = entity.categoryId?.let { catsById[it]?.name },
+                    walletName = walletsById[entity.walletId]?.name.orEmpty(),
+                    toWalletName = entity.toWalletId?.let { walletsById[it]?.name },
+                    note = entity.note
+                )
+            )
+            var hasExpense = entity.type == TransactionType.EXPENSE
 
             // Simpan entri tambahan jika Ketik cepat mendeteksi lebih dari satu transaksi
-            if (state.editingId == null && state.quickEntryExtraEntries.isNotEmpty()) {
+            if (!isEditing && state.quickEntryExtraEntries.isNotEmpty()) {
                 for (extra in state.quickEntryExtraEntries) {
                     val extraAmount = extra.amount ?: continue
                     val extraWalletId = extra.walletId ?: walletId
                     if (extraAmount <= 0L) continue
-                    transactionRepository.insert(
+                    if (extra.type == TransactionType.EXPENSE) hasExpense = true
+                    val extraCatId = if (extra.type == TransactionType.TRANSFER) null else extra.categoryId
+                    val extraNote = extra.note.trim()
+                    val extraId = transactionRepository.insert(
                         TransactionEntity(
                             id = 0L,
                             amount = extraAmount,
                             type = extra.type,
-                            categoryId = if (extra.type == TransactionType.TRANSFER) null else extra.categoryId,
+                            categoryId = extraCatId,
                             walletId = extraWalletId,
                             toWalletId = if (extra.type == TransactionType.TRANSFER) extra.toWalletId else null,
                             date = extra.dateMillis ?: entity.date,
-                            note = extra.note.trim(),
+                            note = extraNote,
                             createdAt = now
+                        )
+                    )
+                    savedIds.add(extraId)
+                    batchItems.add(
+                        SuccessBatchItem(
+                            type = extra.type,
+                            amount = extraAmount,
+                            categoryName = extraCatId?.let { catsById[it]?.name },
+                            walletName = walletsById[extraWalletId]?.name.orEmpty(),
+                            toWalletName = extra.toWalletId?.let { walletsById[it]?.name },
+                            note = extraNote
                         )
                     )
                 }
             }
 
-            // Pelajari koreksi kategori & perbarui indeks riwayat
-            val allCategories = state.expenseCategories + state.incomeCategories
-            quickEntryLearningManager.learnFromSave(
+            val learningPayload = PendingLearningPayload(
                 note = entity.note,
                 chosenCategoryId = entity.categoryId,
                 predictedCategoryId = draft.value.predictedCategoryId,
-                categories = allCategories,
                 walletId = entity.walletId
             )
 
+            val behavior = resolveConfirmationBehavior(
+                mode = latestSettings.confirmationScreenMode,
+                isEditing = isEditing
+            )
+
+            val payload: TransactionSuccessPayload? = if (behavior == ConfirmationBehavior.SNACKBAR) {
+                if (hasExpense) {
+                    budgetNotificationHelper.evaluateCurrentMonthBudgets(now)
+                }
+                quickEntryLearningManager.learnFromSave(
+                    note = learningPayload.note,
+                    chosenCategoryId = learningPayload.chosenCategoryId,
+                    predictedCategoryId = learningPayload.predictedCategoryId,
+                    categories = allCategories,
+                    walletId = learningPayload.walletId
+                )
+                null
+            } else {
+                val commitData = PendingConfirmationCommit(
+                    savedTransactionIds = savedIds,
+                    savedRecurringId = savedRecurringId,
+                    hasExpense = hasExpense,
+                    nowMillis = now,
+                    learningPayloads = listOf(learningPayload)
+                )
+                if (batchItems.size > 1) {
+                    TransactionSuccessPayload.Batch(
+                        summary = summarizeBatchItems(batchItems),
+                        primaryType = entity.type,
+                        commit = commitData
+                    )
+                } else {
+                    val balanceAfter = walletRepository.observeWalletWithBalance(entity.walletId).first()?.currentBalance ?: 0L
+                    val toBalanceAfter = entity.toWalletId?.let { toId ->
+                        walletRepository.observeWalletWithBalance(toId).first()?.currentBalance
+                    }
+                    val delta = when (entity.type) {
+                        TransactionType.EXPENSE -> -entity.amount
+                        TransactionType.INCOME -> entity.amount
+                        TransactionType.TRANSFER -> entity.amount
+                    }
+                    TransactionSuccessPayload.Single(
+                        type = entity.type,
+                        amount = entity.amount,
+                        categoryName = entity.categoryId?.let { catsById[it]?.name },
+                        walletName = walletsById[entity.walletId]?.name.orEmpty(),
+                        toWalletName = entity.toWalletId?.let { walletsById[it]?.name },
+                        walletBalanceAfter = balanceAfter,
+                        toWalletBalanceAfter = toBalanceAfter,
+                        walletBalanceDelta = delta,
+                        dateMillis = entity.date,
+                        note = entity.note,
+                        pieceAllocationsCount = pieceAllocationsCount,
+                        commit = commitData
+                    )
+                }
+            }
+
+            if (payload != null) {
+                activeCoordinator = UndoCommitCoordinator(payload.commit)
+                _pendingSuccessPayload.value = payload
+            }
+
             draft.update { it.copy(isSaving = false) }
-            onSaved()
+            onSaved(payload)
         }
     }
 }

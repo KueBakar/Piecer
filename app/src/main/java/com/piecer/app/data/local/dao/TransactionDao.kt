@@ -32,6 +32,12 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions ORDER BY date DESC, createdAt DESC, id DESC")
     suspend fun getAll(): List<TransactionEntity>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM transactions WHERE date BETWEEN :startMillis AND :endMillis LIMIT 1)")
+    suspend fun hasTransactionInRange(startMillis: Long, endMillis: Long): Boolean
+
+    @Query("SELECT date FROM transactions WHERE date <= :maxMillis")
+    suspend fun getTransactionDatesUpTo(maxMillis: Long): List<Long>
+
     @Query("SELECT * FROM transactions WHERE id = :id")
     fun observeById(id: Long): Flow<TransactionEntity?>
 

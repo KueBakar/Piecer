@@ -85,7 +85,7 @@ import kotlinx.coroutines.launch
 fun AddTransactionScreen(
     viewModel: AddTransactionViewModel,
     onClose: () -> Unit,
-    onSaved: () -> Unit,
+    onSaved: (TransactionSuccessPayload?) -> Unit,
     modifier: Modifier = Modifier,
     focusQuickEntry: Boolean = false,
     onQuickEntryFocusHandled: () -> Unit = {},

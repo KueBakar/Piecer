@@ -8,6 +8,7 @@ import com.piecer.app.data.backup.BackupJsonCodec
 import com.piecer.app.data.backup.BackupRepository
 import com.piecer.app.data.backup.PiecerBackup
 import com.piecer.app.data.preferences.AppSettings
+import com.piecer.app.data.preferences.ConfirmationScreenMode
 import com.piecer.app.data.preferences.SettingsRepository
 import com.piecer.app.data.preferences.ThemeMode
 import com.piecer.app.data.repository.CategoryRepository
@@ -17,6 +18,8 @@ import com.piecer.app.util.BreadcrumbLog
 import com.piecer.app.util.CsvExporter
 import com.piecer.app.util.DailyReminderScheduler
 import com.piecer.app.util.PinHasher
+import com.piecer.app.util.ReminderConfig
+import com.piecer.app.util.ReminderScheduleCalculator
 import com.piecer.app.util.quickentry.QuickEntryLearningManager
 import com.piecer.app.util.update.UpdateManager
 import com.piecer.app.util.update.UpdateUiState
@@ -83,6 +86,10 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setThemeMode(mode) }
     }
 
+    fun setConfirmationScreenMode(mode: ConfirmationScreenMode) {
+        viewModelScope.launch { settingsRepository.setConfirmationScreenMode(mode) }
+    }
+
     fun setCycleStartDay(day: Int) {
         viewModelScope.launch { settingsRepository.setCycleStartDay(day) }
     }
@@ -136,8 +143,20 @@ class SettingsViewModel @Inject constructor(
     fun setDailyReminder(enabled: Boolean, hour: Int, minute: Int) {
         viewModelScope.launch {
             settingsRepository.setDailyReminder(enabled, hour, minute)
-            if (enabled) {
-                dailyReminderScheduler.schedule(hour, minute)
+            val updatedConfig = settingsRepository.getSettings().toReminderConfig()
+            if (updatedConfig.enabled) {
+                dailyReminderScheduler.schedule(updatedConfig)
+            } else {
+                dailyReminderScheduler.cancel()
+            }
+        }
+    }
+
+    fun updateReminderConfig(config: ReminderConfig) {
+        viewModelScope.launch {
+            settingsRepository.updateReminderConfig(config)
+            if (config.enabled) {
+                dailyReminderScheduler.schedule(config)
             } else {
                 dailyReminderScheduler.cancel()
             }
@@ -222,9 +241,9 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching {
                 backupRepository.restoreBackup(backup)
-                val s = backup.settings
-                if (s.dailyReminderEnabled) {
-                    dailyReminderScheduler.schedule(s.dailyReminderHour, s.dailyReminderMinute)
+                val restoredConfig = settingsRepository.getSettings().toReminderConfig()
+                if (restoredConfig.enabled) {
+                    dailyReminderScheduler.schedule(restoredConfig)
                 } else {
                     dailyReminderScheduler.cancel()
                 }

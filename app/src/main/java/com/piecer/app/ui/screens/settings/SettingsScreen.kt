@@ -67,6 +67,7 @@ import com.piecer.app.R
 import com.piecer.app.util.update.UpdatePhase
 import java.text.DateFormat
 import java.util.Date
+import com.piecer.app.data.preferences.ConfirmationScreenMode
 import com.piecer.app.data.preferences.ThemeMode
 import com.piecer.app.ui.components.PiecerCard
 import com.piecer.app.ui.components.PiecerCardVariant
@@ -84,6 +85,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onPinConfigured: () -> Unit = {},
+    onOpenReminderSettings: () -> Unit = {},
     onOpenReminderStatus: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
     onOpenCrashReport: () -> Unit = {},
@@ -266,6 +268,34 @@ fun SettingsScreen(
                             checked = settings.reduceMotion,
                             onCheckedChange = viewModel::setReduceMotion
                         )
+                        HorizontalDivider(color = colorScheme.outlineVariant)
+                        Text(
+                            text = stringResource(id = R.string.settings_confirmation_screen_label),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.onCardLight
+                        )
+                        Text(
+                            text = stringResource(id = R.string.settings_confirmation_screen_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.mutedText
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                            PiecerChip(
+                                label = stringResource(id = R.string.settings_confirmation_complete),
+                                selected = settings.confirmationScreenMode == ConfirmationScreenMode.COMPLETE,
+                                onClick = { viewModel.setConfirmationScreenMode(ConfirmationScreenMode.COMPLETE) }
+                            )
+                            PiecerChip(
+                                label = stringResource(id = R.string.settings_confirmation_compact),
+                                selected = settings.confirmationScreenMode == ConfirmationScreenMode.COMPACT,
+                                onClick = { viewModel.setConfirmationScreenMode(ConfirmationScreenMode.COMPACT) }
+                            )
+                            PiecerChip(
+                                label = stringResource(id = R.string.settings_confirmation_off),
+                                selected = settings.confirmationScreenMode == ConfirmationScreenMode.OFF,
+                                onClick = { viewModel.setConfirmationScreenMode(ConfirmationScreenMode.OFF) }
+                            )
+                        }
                     }
                 }
             }
@@ -334,30 +364,32 @@ fun SettingsScreen(
                         )
 
                         if (settings.dailyReminderEnabled) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { showTimePickerDialog = true }
-                                    .padding(vertical = spacing.xs),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = stringResource(id = R.string.settings_reminder_time_label),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.onCardLight
+                            HorizontalDivider(color = colorScheme.outlineVariant)
+                            val activeCount = settings.reminderSlots.count { it.enabled }
+                            val repeatSummary = if (settings.reminderRepeatEnabled) {
+                                stringResource(
+                                    id = R.string.settings_reminder_manage_repeat_on,
+                                    settings.reminderRepeatIntervalMinutes
                                 )
-                                Text(
-                                    text = String.format(
-                                        Locale.getDefault(),
-                                        "%02d:%02d",
-                                        settings.dailyReminderHour,
-                                        settings.dailyReminderMinute
-                                    ),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = colorScheme.primary
-                                )
+                            } else {
+                                stringResource(id = R.string.settings_reminder_manage_repeat_off)
                             }
+                            SettingsActionRow(
+                                title = stringResource(id = R.string.settings_reminder_manage_title),
+                                subtitle = stringResource(
+                                    id = R.string.settings_reminder_manage_desc_active,
+                                    activeCount,
+                                    repeatSummary
+                                ),
+                                onClick = onOpenReminderSettings
+                            )
+                        } else {
+                            HorizontalDivider(color = colorScheme.outlineVariant)
+                            SettingsActionRow(
+                                title = stringResource(id = R.string.settings_reminder_manage_title),
+                                subtitle = stringResource(id = R.string.settings_reminder_manage_desc_off),
+                                onClick = onOpenReminderSettings
+                            )
                         }
 
                         HorizontalDivider(color = colorScheme.outlineVariant)

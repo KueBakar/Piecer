@@ -1,8 +1,12 @@
 package com.piecer.app.data.repository
 
 import android.content.Context
+import androidx.room.withTransaction
+import com.piecer.app.data.local.PiecerDatabase
 import com.piecer.app.data.local.dao.CategoryTotal
 import com.piecer.app.data.local.dao.PeriodSummary
+import com.piecer.app.data.local.dao.PieceDao
+import com.piecer.app.data.local.dao.RecurringDao
 import com.piecer.app.data.local.dao.TransactionDao
 import com.piecer.app.data.local.entity.TransactionEntity
 import com.piecer.app.data.local.entity.TransactionType
@@ -31,11 +35,15 @@ interface TransactionRepository {
     suspend fun update(transaction: TransactionEntity)
     suspend fun delete(transaction: TransactionEntity)
     suspend fun deleteById(id: Long)
+    suspend fun undoSavedTransactions(transactionIds: List<Long>, recurringId: Long? = null)
 }
 
 @Singleton
 class TransactionRepositoryImpl @Inject constructor(
+    private val database: PiecerDatabase,
     private val transactionDao: TransactionDao,
+    private val pieceDao: PieceDao,
+    private val recurringDao: RecurringDao,
     @ApplicationContext private val context: Context
 ) : TransactionRepository {
     override fun observeAll(): Flow<List<TransactionEntity>> = transactionDao.observeAll()
@@ -80,6 +88,20 @@ class TransactionRepositoryImpl @Inject constructor(
 
     override suspend fun deleteById(id: Long) {
         transactionDao.deleteById(id)
+        PiecerWidgetUpdater.updateAllWidgets(context)
+    }
+
+    override suspend fun undoSavedTransactions(transactionIds: List<Long>, recurringId: Long?) {
+        if (transactionIds.isEmpty() && recurringId == null) return
+        database.withTransaction {
+            transactionIds.forEach { txId ->
+                pieceDao.deleteAllocationsByTransactionId(txId)
+                transactionDao.deleteById(txId)
+            }
+            if (recurringId != null) {
+                recurringDao.deleteById(recurringId)
+            }
+        }
         PiecerWidgetUpdater.updateAllWidgets(context)
     }
 }
