@@ -51,7 +51,8 @@ data class AppSettings(
     val voiceEntryEnabled: Boolean = true,
     val voiceInfoShown: Boolean = false,
     val wrappedHideAmounts: Boolean = false,
-    val dismissedWrappedBannerKeys: Set<String> = emptySet()
+    val dismissedWrappedBannerKeys: Set<String> = emptySet(),
+    val homeSelectedWalletId: Long? = null
 ) {
     val isPinEnabled: Boolean get() = !pinHash.isNullOrBlank() && !pinSalt.isNullOrBlank()
 }
@@ -93,6 +94,7 @@ class SettingsRepository @Inject constructor(
         val VOICE_INFO_SHOWN = booleanPreferencesKey("voice_info_shown")
         val WRAPPED_HIDE_AMOUNTS = booleanPreferencesKey("wrapped_hide_amounts")
         val DISMISSED_WRAPPED_BANNERS = stringSetPreferencesKey("dismissed_wrapped_banners")
+        val HOME_SELECTED_WALLET_ID = longPreferencesKey("home_selected_wallet_id")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -126,7 +128,8 @@ class SettingsRepository @Inject constructor(
             voiceEntryEnabled = prefs[Keys.VOICE_ENTRY_ENABLED] ?: true,
             voiceInfoShown = prefs[Keys.VOICE_INFO_SHOWN] ?: false,
             wrappedHideAmounts = prefs[Keys.WRAPPED_HIDE_AMOUNTS] ?: false,
-            dismissedWrappedBannerKeys = prefs[Keys.DISMISSED_WRAPPED_BANNERS] ?: emptySet()
+            dismissedWrappedBannerKeys = prefs[Keys.DISMISSED_WRAPPED_BANNERS] ?: emptySet(),
+            homeSelectedWalletId = prefs[Keys.HOME_SELECTED_WALLET_ID]
         )
     }
 
@@ -272,6 +275,16 @@ class SettingsRepository @Inject constructor(
 
     suspend fun clearQuickEntryCorrections() {
         context.settingsDataStore.edit { it.remove(Keys.QUICK_ENTRY_CORRECTIONS) }
+    }
+
+    suspend fun setHomeSelectedWalletId(walletId: Long?) {
+        context.settingsDataStore.edit {
+            if (walletId == null) {
+                it.remove(Keys.HOME_SELECTED_WALLET_ID)
+            } else {
+                it[Keys.HOME_SELECTED_WALLET_ID] = walletId
+            }
+        }
     }
 
     private fun decodeCorrections(raw: String?): Map<String, String> {

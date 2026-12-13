@@ -40,7 +40,8 @@ data class WalletsUiState(
     val totalBalance: Long = 0L,
     val canDeleteWallet: Boolean = false,
     val form: WalletFormState = WalletFormState(),
-    val pendingDeleteWallet: WalletWithBalance? = null
+    val pendingDeleteWallet: WalletWithBalance? = null,
+    val focusedWalletId: Long? = null
 )
 
 @HiltViewModel
@@ -50,24 +51,35 @@ class WalletsViewModel @Inject constructor(
 
     private val formState = MutableStateFlow(WalletFormState())
     private val pendingDelete = MutableStateFlow<WalletWithBalance?>(null)
+    private val focusedWalletIdFlow = MutableStateFlow<Long?>(null)
 
     val uiState: StateFlow<WalletsUiState> = combine(
         walletRepository.observeWalletsWithBalance(),
         formState,
-        pendingDelete
-    ) { wallets, form, deleteTarget ->
+        pendingDelete,
+        focusedWalletIdFlow
+    ) { wallets, form, deleteTarget, focusedId ->
         WalletsUiState(
             wallets = wallets,
             totalBalance = wallets.sumOf { it.currentBalance },
             canDeleteWallet = wallets.size > 1,
             form = form,
-            pendingDeleteWallet = deleteTarget
+            pendingDeleteWallet = deleteTarget,
+            focusedWalletId = focusedId
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = WalletsUiState()
     )
+
+    fun focusWallet(walletId: Long?) {
+        focusedWalletIdFlow.value = walletId
+    }
+
+    fun clearFocusedWallet() {
+        focusedWalletIdFlow.value = null
+    }
 
     fun openAddForm() {
         formState.value = WalletFormState(isVisible = true)

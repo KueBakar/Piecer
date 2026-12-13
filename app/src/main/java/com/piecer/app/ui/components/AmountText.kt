@@ -58,14 +58,15 @@ fun AmountText(
     isHidden: Boolean = false,
     tone: AmountTone = AmountTone.Neutral,
     style: TextStyle = MaterialTheme.typography.headlineLarge,
-    animate: Boolean = false
+    animate: Boolean = false,
+    animationDurationMillis: Int = 250
 ) {
     val colors = PiecerTheme.colors
     val reduceMotion = LocalReduceMotion.current
     val animatedAmount by animateValueAsState(
         targetValue = amount,
         typeConverter = LongToVector,
-        animationSpec = tween(durationMillis = if (!animate || reduceMotion) 0 else 250),
+        animationSpec = tween(durationMillis = if (!animate || reduceMotion) 0 else animationDurationMillis),
         label = "amount_animation"
     )
     val displayAmount = if (animate && !reduceMotion && !isHidden) animatedAmount else amount

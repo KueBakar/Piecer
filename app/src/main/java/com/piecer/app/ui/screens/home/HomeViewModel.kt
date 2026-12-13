@@ -23,6 +23,8 @@ import com.piecer.app.util.HomeInsight
 import com.piecer.app.util.InsightEngine
 import com.piecer.app.util.PieceBalanceSummary
 import com.piecer.app.util.PieceCalculator
+import com.piecer.app.util.WalletCardData
+import com.piecer.app.util.WalletStackCalculator
 import com.piecer.app.util.WrappedBannerPolicy
 import com.piecer.app.util.WrappedBannerSpec
 import com.piecer.app.util.calculateBolehJajanHariIni
@@ -60,6 +62,8 @@ data class HomeUiState(
     val totalBalance: Long = 0L,
     val monthlyIncome: Long = 0L,
     val monthlyExpense: Long = 0L,
+    val walletCards: List<WalletCardData> = emptyList(),
+    val selectedWalletCardIndex: Int = 0,
     val dailyAllowance: Long = 0L,
     val remainingDaysInMonth: Int = 1,
     val criticalBudget: HomeCriticalBudget? = null,
@@ -202,12 +206,21 @@ class HomeViewModel @Inject constructor(
             nowMillis = currentNow
         )
 
+        val walletCards = WalletStackCalculator.buildWalletCards(
+            wallets = walletsWithBalance,
+            transactions = allTransactions,
+            cycleStartMillis = cyclePeriod.startMillis,
+            cycleEndMillis = cyclePeriod.endMillis,
+            nowMillis = currentNow
+        )
+
         HomeUiState(
             greetingPeriod = resolveGreetingPeriod(currentNow),
             isBalanceHidden = false,
             totalBalance = totalBalance,
             monthlyIncome = monthlySummary.totalIncome,
             monthlyExpense = monthlySummary.totalExpense,
+            walletCards = walletCards,
             dailyAllowance = dailyAllowance,
             remainingDaysInMonth = remainingDays,
             criticalBudget = criticalBudget,
@@ -232,10 +245,15 @@ class HomeViewModel @Inject constructor(
             dismissedKeys = settings.dismissedWrappedBannerKeys,
             hasAnyTransaction = state.hasAnyTransaction
         )
+        val selectedCardIndex = WalletStackCalculator.resolveSelectedCardIndex(
+            cards = state.walletCards,
+            selectedWalletId = settings.homeSelectedWalletId
+        )
         state.copy(
             isBalanceHidden = settings.isBalanceHidden,
             piecesEnabled = settings.piecesEnabled,
-            wrappedBanner = banner
+            wrappedBanner = banner,
+            selectedWalletCardIndex = selectedCardIndex
         )
     }
         .flowOn(Dispatchers.Default)
@@ -244,6 +262,12 @@ class HomeViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(5_000L),
             initialValue = HomeUiState()
         )
+
+    fun selectWalletCard(walletId: Long?) {
+        viewModelScope.launch {
+            settingsRepository.setHomeSelectedWalletId(walletId)
+        }
+    }
 
     fun dismissWrappedBanner(periodKey: String) {
         viewModelScope.launch {

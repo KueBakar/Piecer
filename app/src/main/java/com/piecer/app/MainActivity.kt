@@ -760,6 +760,10 @@ fun PiecerApp(
                     onEditTransaction = openEditTransaction,
                     onOpenBudgets = { safeNavigateRoute(PiecerRoutes.BUDGETS, null) },
                     onOpenPieces = { safeNavigateRoute(PiecerRoutes.PIECES, null) },
+                    onOpenWallets = { walletId ->
+                        walletsViewModel.focusWallet(walletId)
+                        safeNavigateRoute(PiecerRoutes.WALLETS, null)
+                    },
                     onOpenWrapped = { banner ->
                         if (banner != null) {
                             wrappedViewModel.openPeriod(banner.mode, banner.year, banner.monthZeroBased)

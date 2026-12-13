@@ -107,7 +107,26 @@ fun WalletsScreen(
     val colors = PiecerTheme.colors
     val colorScheme = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
+    val reduceMotion = com.piecer.app.ui.theme.LocalReduceMotion.current
     val fadeThresholdPx = com.piecer.app.ui.components.rememberFadeThresholdPx()
+
+    androidx.compose.runtime.LaunchedEffect(uiState.focusedWalletId, uiState.wallets.size) {
+        val focusedId = uiState.focusedWalletId ?: return@LaunchedEffect
+        val index = uiState.wallets.indexOfFirst { it.walletId == focusedId }
+        if (index >= 0) {
+            if (reduceMotion) {
+                listState.scrollToItem(index + 1)
+            } else {
+                listState.animateScrollToItem(index + 1)
+            }
+        }
+    }
+
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            viewModel.clearFocusedWallet()
+        }
+    }
 
     Scaffold(
         modifier = modifier,

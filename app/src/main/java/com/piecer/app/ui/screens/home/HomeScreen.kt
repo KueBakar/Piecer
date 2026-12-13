@@ -69,6 +69,7 @@ fun HomeScreen(
     onEditTransaction: (Long) -> Unit,
     onOpenBudgets: () -> Unit,
     onOpenPieces: () -> Unit = {},
+    onOpenWallets: (Long?) -> Unit = {},
     onOpenWrapped: (com.piecer.app.util.WrappedBannerSpec?) -> Unit = {},
     availableUpdateVersion: String? = null,
     onOpenUpdateDialog: () -> Unit = {},
@@ -202,57 +203,14 @@ fun HomeScreen(
         }
 
         item {
-            PiecerCard(
-                modifier = Modifier.fillMaxWidth(),
-                variant = PiecerCardVariant.Dark
-            ) {
-                Text(
-                    text = stringResource(id = R.string.home_total_balance),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.mutedText
-                )
-                Spacer(modifier = Modifier.height(spacing.xs))
-                AmountText(
-                    amount = uiState.totalBalance,
-                    isHidden = uiState.isBalanceHidden,
-                    style = MaterialTheme.typography.displayLarge,
-                    animate = true
-                )
-                Spacer(modifier = Modifier.height(spacing.lg))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.lg)
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(id = R.string.home_income_month),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.mutedText
-                        )
-                        Spacer(modifier = Modifier.height(spacing.xxs))
-                        AmountText(
-                            amount = uiState.monthlyIncome,
-                            isHidden = uiState.isBalanceHidden,
-                            tone = AmountTone.Income,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(id = R.string.home_expense_month),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.mutedText
-                        )
-                        Spacer(modifier = Modifier.height(spacing.xxs))
-                        AmountText(
-                            amount = uiState.monthlyExpense,
-                            isHidden = uiState.isBalanceHidden,
-                            tone = AmountTone.Expense,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-                }
-            }
+            WalletCardStack(
+                cards = uiState.walletCards,
+                selectedIndex = uiState.selectedWalletCardIndex,
+                isBalanceHidden = uiState.isBalanceHidden,
+                onSelectWallet = viewModel::selectWalletCard,
+                onLongPressWallet = onOpenWallets,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
 
         item {

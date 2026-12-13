@@ -73,8 +73,14 @@
     <string name="home_greeting_evening">Selamat sore</string>
     <string name="home_greeting_night">Selamat malam</string>
     <string name="home_total_balance">Total Saldo</string>
+    <string name="home_all_wallets">Semua dompet</string>
     <string name="home_income_month">Pemasukan bulan ini</string>
     <string name="home_expense_month">Pengeluaran bulan ini</string>
+    <string name="home_wallet_cycle_income">Pemasukan siklus ini</string>
+    <string name="home_wallet_cycle_expense">Pengeluaran siklus ini</string>
+    <string name="home_wallet_card_cd">Dompet %1$s, saldo %2$s, kartu %3$d dari %4$d, ketuk untuk pindah</string>
+    <string name="home_wallet_card_single_cd">Dompet %1$s, saldo %2$s, kartu %3$d dari %4$d</string>
+    <string name="home_wallet_amount_hidden_cd">tersembunyi</string>
     <string name="home_daily_allowance_title">Boleh Jajan Hari Ini</string>
     <string name="home_daily_allowance_sub">%1$d hari tersisa bulan ini</string>
     <string name="home_weekly_chart_title">Pengeluaran 7 Hari Terakhir</string>
