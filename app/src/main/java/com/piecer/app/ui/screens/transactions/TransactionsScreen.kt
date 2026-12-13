@@ -46,6 +46,7 @@ import com.piecer.app.R
 import com.piecer.app.ui.components.EmptyState
 import com.piecer.app.ui.components.PiecerChip
 import com.piecer.app.ui.components.TransactionRowItem
+import com.piecer.app.ui.navigation.LocalBottomNavContentPadding
 import com.piecer.app.ui.theme.PiecerTheme
 import com.piecer.app.util.DayHeaderLabel
 
@@ -61,6 +62,7 @@ fun TransactionsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val spacing = PiecerTheme.spacing
     val colorScheme = MaterialTheme.colorScheme
+    val bottomNavPadding = LocalBottomNavContentPadding.current
 
     var pendingDeleteId by remember { mutableStateOf<Long?>(null) }
 
@@ -163,13 +165,17 @@ fun TransactionsScreen(
         } else {
             com.piecer.app.ui.components.ScrollEdgeFade(
                 listState = listState,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                bottomInset = bottomNavPadding
             ) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(spacing.sm),
-                    contentPadding = PaddingValues(top = spacing.xs, bottom = spacing.xxl)
+                    contentPadding = PaddingValues(
+                        top = spacing.xs,
+                        bottom = spacing.xxl + bottomNavPadding
+                    )
                 ) {
                 uiState.groups.forEach { group ->
                     item(key = "header_${group.dayStartMillis}") {

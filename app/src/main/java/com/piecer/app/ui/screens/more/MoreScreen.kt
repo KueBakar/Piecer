@@ -58,6 +58,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import com.piecer.app.ui.navigation.LocalBottomNavContentPadding
 import androidx.compose.ui.text.style.TextOverflow
 import com.piecer.app.R
 import com.piecer.app.ui.components.PiecerCard
@@ -203,6 +204,7 @@ fun MoreScreen(
     val spacing = PiecerTheme.spacing
     val colorScheme = MaterialTheme.colorScheme
     val reduceMotion = LocalReduceMotion.current
+    val bottomNavPadding = LocalBottomNavContentPadding.current
 
     var hasAnimated by rememberSaveable { mutableStateOf(false) }
     val shouldAnimateEntrance = remember { !hasAnimated && !reduceMotion }
@@ -231,7 +233,8 @@ fun MoreScreen(
 
     com.piecer.app.ui.components.ScrollEdgeFade(
         gridState = gridState,
-        modifier = modifier.fillMaxSize()
+        modifier = modifier.fillMaxSize(),
+        bottomInset = bottomNavPadding
     ) {
         LazyVerticalGrid(
             state = gridState,
@@ -241,7 +244,7 @@ fun MoreScreen(
                 start = spacing.screenPadding,
                 end = spacing.screenPadding,
                 top = spacing.md,
-                bottom = spacing.xxl
+                bottom = spacing.xxl + bottomNavPadding
             ),
             horizontalArrangement = Arrangement.spacedBy(spacing.md),
             verticalArrangement = Arrangement.spacedBy(spacing.md)

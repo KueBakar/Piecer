@@ -177,6 +177,7 @@ fun ScrollEdgeFade(
     edgeColor: Color = MaterialTheme.colorScheme.background,
     topFadeHeight: Dp = 28.dp,
     bottomFadeHeight: Dp = 36.dp,
+    bottomInset: Dp = 0.dp,
     fadeThreshold: Dp = 48.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -187,6 +188,7 @@ fun ScrollEdgeFade(
         edgeColor = edgeColor,
         topFadeHeight = topFadeHeight,
         bottomFadeHeight = bottomFadeHeight,
+        bottomInset = bottomInset,
         fadeThreshold = fadeThreshold,
         content = content
     )
@@ -203,6 +205,7 @@ fun ScrollEdgeFade(
     edgeColor: Color = MaterialTheme.colorScheme.background,
     topFadeHeight: Dp = 28.dp,
     bottomFadeHeight: Dp = 36.dp,
+    bottomInset: Dp = 0.dp,
     fadeThreshold: Dp = 48.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -213,6 +216,7 @@ fun ScrollEdgeFade(
         edgeColor = edgeColor,
         topFadeHeight = topFadeHeight,
         bottomFadeHeight = bottomFadeHeight,
+        bottomInset = bottomInset,
         fadeThreshold = fadeThreshold,
         content = content
     )
@@ -229,6 +233,7 @@ fun ScrollEdgeFade(
     edgeColor: Color = MaterialTheme.colorScheme.background,
     topFadeHeight: Dp = 28.dp,
     bottomFadeHeight: Dp = 36.dp,
+    bottomInset: Dp = 0.dp,
     fadeThreshold: Dp = 48.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -239,6 +244,7 @@ fun ScrollEdgeFade(
         edgeColor = edgeColor,
         topFadeHeight = topFadeHeight,
         bottomFadeHeight = bottomFadeHeight,
+        bottomInset = bottomInset,
         fadeThreshold = fadeThreshold,
         content = content
     )
@@ -251,12 +257,14 @@ private fun ScrollEdgeFadeImpl(
     edgeColor: Color = MaterialTheme.colorScheme.background,
     topFadeHeight: Dp = 28.dp,
     bottomFadeHeight: Dp = 36.dp,
+    bottomInset: Dp = 0.dp,
     fadeThreshold: Dp = 48.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
     val density = LocalDensity.current
     val topFadePx = with(density) { topFadeHeight.toPx() }
     val bottomFadePx = with(density) { bottomFadeHeight.toPx() }
+    val bottomInsetPx = with(density) { bottomInset.toPx() }
     val fadeThresholdPx = with(density) { fadeThreshold.toPx() }
 
     val topBrush = remember(edgeColor, topFadePx) {
@@ -301,7 +309,9 @@ private fun ScrollEdgeFadeImpl(
                 val bottomAlpha = edgeState.bottomProgress(fadeThresholdPx)
                 if (bottomAlpha > 0.001f) {
                     val fadeH = bottomFadePx.coerceAtMost(size.height)
-                    translate(left = 0f, top = size.height - fadeH) {
+                    val fadeTop = (size.height - fadeH - bottomInsetPx)
+                        .coerceIn(0f, (size.height - fadeH).coerceAtLeast(0f))
+                    translate(left = 0f, top = fadeTop) {
                         drawRect(
                             brush = bottomBrush,
                             topLeft = Offset.Zero,

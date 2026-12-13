@@ -25,7 +25,13 @@ data class PiecerSpacing(
     val emptyIconContainer: Dp = 64.dp,
     val progressHeight: Dp = 8.dp,
     val borderWidth: Dp = 1.dp,
-    val bottomBarHeight: Dp = 72.dp
+    val bottomBarHeight: Dp = 72.dp,
+    val navPillHeight: Dp = 64.dp,
+    val navPillFloatMargin: Dp = 12.dp,
+    val navPillHorizontalMargin: Dp = 16.dp,
+    val navFabSize: Dp = 64.dp,
+    val navFabGap: Dp = 10.dp,
+    val navIndicatorInset: Dp = 6.dp
 )
 
 val LocalPiecerSpacing = staticCompositionLocalOf { PiecerSpacing() }

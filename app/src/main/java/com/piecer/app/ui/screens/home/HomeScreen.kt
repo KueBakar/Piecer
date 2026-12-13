@@ -56,6 +56,7 @@ import com.piecer.app.ui.components.ProgressBarPiece
 import com.piecer.app.ui.components.ScrollEdgeFade
 import com.piecer.app.ui.components.TransactionRowItem
 import com.piecer.app.ui.components.formatRupiah
+import com.piecer.app.ui.navigation.LocalBottomNavContentPadding
 import com.piecer.app.ui.screens.pieces.PiecesSegmentedDonut
 import com.piecer.app.ui.theme.PiecerTheme
 import com.piecer.app.util.BudgetStatus
@@ -78,10 +79,12 @@ fun HomeScreen(
     val spacing = PiecerTheme.spacing
     val colors = PiecerTheme.colors
     val colorScheme = MaterialTheme.colorScheme
+    val bottomNavPadding = LocalBottomNavContentPadding.current
 
     ScrollEdgeFade(
         listState = listState,
-        modifier = modifier.fillMaxSize()
+        modifier = modifier.fillMaxSize(),
+        bottomInset = bottomNavPadding
     ) {
         LazyColumn(
             state = listState,
@@ -90,7 +93,7 @@ fun HomeScreen(
                 start = spacing.screenPadding,
                 end = spacing.screenPadding,
                 top = spacing.md,
-                bottom = spacing.xxl
+                bottom = spacing.xxl + bottomNavPadding
             ),
             verticalArrangement = Arrangement.spacedBy(spacing.lg)
         ) {

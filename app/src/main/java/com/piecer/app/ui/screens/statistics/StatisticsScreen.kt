@@ -66,6 +66,7 @@ import com.piecer.app.ui.components.PiecerCard
 import com.piecer.app.ui.components.PiecerCardVariant
 import com.piecer.app.ui.components.PiecerChip
 import com.piecer.app.ui.components.formatRupiah
+import com.piecer.app.ui.navigation.LocalBottomNavContentPadding
 import com.piecer.app.ui.theme.LocalReduceMotion
 import com.piecer.app.ui.theme.PiecerTheme
 import com.piecer.app.util.DateBuckets
@@ -89,6 +90,7 @@ fun StatisticsScreen(
     val spacing = PiecerTheme.spacing
     val colors = PiecerTheme.colors
     val colorScheme = MaterialTheme.colorScheme
+    val bottomNavPadding = LocalBottomNavContentPadding.current
 
     val palette = listOf(
         colors.coral,
@@ -101,7 +103,8 @@ fun StatisticsScreen(
 
     com.piecer.app.ui.components.ScrollEdgeFade(
         listState = listState,
-        modifier = modifier.fillMaxSize()
+        modifier = modifier.fillMaxSize(),
+        bottomInset = bottomNavPadding
     ) {
         LazyColumn(
             state = listState,
@@ -110,7 +113,7 @@ fun StatisticsScreen(
                 start = spacing.screenPadding,
                 end = spacing.screenPadding,
                 top = spacing.md,
-                bottom = spacing.xxl
+                bottom = spacing.xxl + bottomNavPadding
             ),
             verticalArrangement = Arrangement.spacedBy(spacing.lg)
         ) {

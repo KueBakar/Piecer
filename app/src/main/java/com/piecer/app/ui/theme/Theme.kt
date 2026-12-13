@@ -10,6 +10,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 
 val LocalReduceMotion = staticCompositionLocalOf { false }
+val LocalDarkTheme = staticCompositionLocalOf { false }
 
 private val LightColorScheme = lightColorScheme(
     primary = Ink,
@@ -69,7 +70,8 @@ fun PiecerTheme(
     CompositionLocalProvider(
         LocalPiecerColors provides piecerColors,
         LocalPiecerSpacing provides PiecerSpacing(),
-        LocalReduceMotion provides reduceMotion
+        LocalReduceMotion provides reduceMotion,
+        LocalDarkTheme provides darkTheme
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

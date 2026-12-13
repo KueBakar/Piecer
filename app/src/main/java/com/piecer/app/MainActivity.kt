@@ -20,7 +20,11 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -35,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -65,6 +71,7 @@ import com.piecer.app.ui.navigation.PiecerBottomBar
 import com.piecer.app.ui.navigation.PiecerDestinations
 import com.piecer.app.ui.navigation.PiecerRoutes
 import com.piecer.app.ui.navigation.PiecerTab
+import com.piecer.app.ui.navigation.LocalBottomNavContentPadding
 import com.piecer.app.ui.navigation.safeNavigate
 import com.piecer.app.ui.screens.addtransaction.AddTransactionScreen
 import com.piecer.app.ui.screens.addtransaction.AddTransactionViewModel
@@ -504,7 +511,7 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PiecerApp(
     homeViewModel: HomeViewModel,
@@ -639,9 +646,20 @@ fun PiecerApp(
         }
     }
 
+    val spacing = PiecerTheme.spacing
+    val navigationBarBottomPadding =
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomNavContentPadding =
+        spacing.navPillHeight + spacing.navPillFloatMargin + navigationBarBottomPadding
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = bottomNavContentPadding)
+            )
+        },
         topBar = {
             if (!isFullScreen) {
                 Column {
@@ -672,20 +690,22 @@ fun PiecerApp(
                 }
             }
         },
-        bottomBar = {
-            if (!isFullScreen) {
-                PiecerBottomBar(
-                    currentRoute = currentRoute,
-                    onTabSelected = navigateToTabWithScroll,
-                    onAddClick = openAddTransaction
-                )
-            }
-        }
+        bottomBar = {}
     ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = PiecerTab.Home.route,
-            modifier = if (isFullScreen) Modifier else Modifier.padding(innerPadding),
+        Box(modifier = Modifier.fillMaxSize()) {
+            CompositionLocalProvider(
+                LocalBottomNavContentPadding provides bottomNavContentPadding
+            ) {
+                NavHost(
+                    navController = navController,
+                    startDestination = PiecerTab.Home.route,
+                    modifier = if (isFullScreen) {
+                        Modifier.fillMaxSize()
+                    } else {
+                        Modifier
+                            .padding(top = innerPadding.calculateTopPadding())
+                            .fillMaxSize()
+                    },
             enterTransition = {
                 if (reduceMotion) {
                     EnterTransition.None
@@ -940,6 +960,16 @@ fun PiecerApp(
                     onQuickEntryFocusHandled = onQuickEntryFocusHandled,
                     launchVoiceEntry = pendingVoiceEntry,
                     onVoiceEntryHandled = onVoiceEntryHandled
+                )
+            }
+        }
+            }
+            if (!isFullScreen) {
+                PiecerBottomBar(
+                    currentRoute = currentRoute,
+                    onTabSelected = navigateToTabWithScroll,
+                    onAddClick = openAddTransaction,
+                    modifier = Modifier.align(Alignment.BottomCenter)
                 )
             }
         }
