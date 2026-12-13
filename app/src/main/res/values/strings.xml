@@ -837,6 +837,13 @@
     <string name="reminder_action_snooze_1h">Tunda 1 jam</string>
     <string name="reminder_action_no_tx_today">Hari ini tidak ada</string>
     <string name="reminder_streak_prefix">Streak %1$d hari. Catat satu transaksi untuk menjaganya.</string>
+    <string name="quick_entry_reasons_label">Alasan: %1$s</string>
+    <string name="quick_entry_suggested_amount">Saran: %1$s (ketuk untuk pakai)</string>
+    <string name="quick_entry_debt_intent_title">Terdeteksi catatan Hutang &amp; Piutang</string>
+    <string name="quick_entry_debt_intent_action">Buka layar Hutang &amp; Piutang</string>
+    <string name="quick_entry_debt_intent_owe_me">Piutang dari %1$s</string>
+    <string name="quick_entry_debt_intent_i_owe">Utang ke %1$s</string>
+    <string name="quick_entry_debt_intent_payment">Pembayaran untuk %1$s</string>
     <string-array name="reminder_friendly_messages">
         <item>Ada pengeluaran atau pemasukan hari ini? Yuk catat sebentar.</item>
         <item>Luangkan 10 detik untuk mencatat transaksi hari ini ya.</item>

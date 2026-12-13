@@ -25,6 +25,7 @@ import com.piecer.app.util.PieceCalculator
 import com.piecer.app.util.RecurringCalculator
 import com.piecer.app.util.TransactionValidationError
 import com.piecer.app.util.quickentry.CategoryCandidate
+import com.piecer.app.util.quickentry.DebtIntent
 import com.piecer.app.util.quickentry.ParsedEntry
 import com.piecer.app.util.quickentry.QuickEntryContext
 import com.piecer.app.util.quickentry.QuickEntryFlag
@@ -33,6 +34,7 @@ import com.piecer.app.util.quickentry.QuickEntryParseResult
 import com.piecer.app.util.quickentry.QuickEntryPipeline
 import com.piecer.app.util.quickentry.QuickEntryPreviewPolicy
 import com.piecer.app.util.quickentry.VoiceTranscriptSelector
+import com.piecer.app.util.quickentry.WalletCandidate
 import com.piecer.app.util.validateTransactionInput
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.NonCancellable
@@ -70,6 +72,11 @@ data class AddTransactionUiState(
     val editingCreatedAt: Long? = null,
     val quickEntryText: String = "",
     val quickEntryCandidates: List<CategoryCandidate> = emptyList(),
+    val quickEntryWalletCandidates: List<WalletCandidate> = emptyList(),
+    val quickEntryReasons: List<String> = emptyList(),
+    val quickEntrySuggestedAmount: Long? = null,
+    val quickEntrySuggestedAmountReason: String? = null,
+    val quickEntryDebtIntent: DebtIntent? = null,
     val quickEntryFlags: Set<QuickEntryFlag> = emptySet(),
     val quickEntryExtraEntries: List<ParsedEntry> = emptyList(),
     val quickEntryParsedCount: Int = 0,
@@ -112,6 +119,11 @@ private data class FormDraft(
     val quickEntryActive: Boolean = false,
     val predictedCategoryId: Long? = null,
     val quickEntryCandidates: List<CategoryCandidate> = emptyList(),
+    val quickEntryWalletCandidates: List<WalletCandidate> = emptyList(),
+    val quickEntryReasons: List<String> = emptyList(),
+    val quickEntrySuggestedAmount: Long? = null,
+    val quickEntrySuggestedAmountReason: String? = null,
+    val quickEntryDebtIntent: DebtIntent? = null,
     val quickEntryFlags: Set<QuickEntryFlag> = emptySet(),
     val quickEntryExtraEntries: List<ParsedEntry> = emptyList(),
     val lastParseResult: QuickEntryParseResult? = null,
@@ -167,7 +179,9 @@ class AddTransactionViewModel @Inject constructor(
                                 chosenCategoryId = p.chosenCategoryId,
                                 predictedCategoryId = p.predictedCategoryId,
                                 categories = allCategories,
-                                walletId = p.walletId
+                                walletId = p.walletId,
+                                wallets = state.wallets,
+                                amount = p.amount
                             )
                         }
                     }
@@ -270,6 +284,11 @@ class AddTransactionViewModel @Inject constructor(
             editingCreatedAt = currentDraft.editingCreatedAt,
             quickEntryText = currentDraft.quickEntryText,
             quickEntryCandidates = currentDraft.quickEntryCandidates,
+            quickEntryWalletCandidates = currentDraft.quickEntryWalletCandidates,
+            quickEntryReasons = currentDraft.quickEntryReasons,
+            quickEntrySuggestedAmount = currentDraft.quickEntrySuggestedAmount,
+            quickEntrySuggestedAmountReason = currentDraft.quickEntrySuggestedAmountReason,
+            quickEntryDebtIntent = currentDraft.quickEntryDebtIntent,
             quickEntryFlags = currentDraft.quickEntryFlags,
             quickEntryExtraEntries = currentDraft.quickEntryExtraEntries,
             quickEntryParsedCount = lastResult?.entries?.size ?: 0,
@@ -341,6 +360,11 @@ class AddTransactionViewModel @Inject constructor(
                     quickEntryActive = false,
                     predictedCategoryId = null,
                     quickEntryCandidates = emptyList(),
+                    quickEntryWalletCandidates = emptyList(),
+                    quickEntryReasons = emptyList(),
+                    quickEntrySuggestedAmount = null,
+                    quickEntrySuggestedAmountReason = null,
+                    quickEntryDebtIntent = null,
                     quickEntryFlags = emptySet(),
                     quickEntryExtraEntries = emptyList(),
                     lastParseResult = null,
@@ -568,12 +592,13 @@ class AddTransactionViewModel @Inject constructor(
                 savedIds.add(insertedId)
                 val catId = if (item.type == TransactionType.TRANSFER) null else item.categoryId
                 learningPayloads.add(
-                    PendingLearningPayload(
-                        note = item.note,
-                        chosenCategoryId = catId,
-                        predictedCategoryId = item.predictedCategoryId,
-                        walletId = walletId
-                    )
+                        PendingLearningPayload(
+                            note = item.note,
+                            chosenCategoryId = catId,
+                            predictedCategoryId = item.predictedCategoryId,
+                            walletId = walletId,
+                            amount = item.amount
+                        )
                 )
                 batchItems.add(
                     SuccessBatchItem(
@@ -606,7 +631,9 @@ class AddTransactionViewModel @Inject constructor(
                         chosenCategoryId = p.chosenCategoryId,
                         predictedCategoryId = p.predictedCategoryId,
                         categories = allCategories,
-                        walletId = p.walletId
+                        walletId = p.walletId,
+                        wallets = state.wallets,
+                        amount = p.amount
                     )
                 }
                 if (hasExpense) {
@@ -687,6 +714,10 @@ class AddTransactionViewModel @Inject constructor(
             lastUsedWalletId = settings.lastUsedWalletId,
             userCorrections = settings.quickEntryCorrections,
             historyKeywordMap = quickEntryLearningManager.historyKeywordMap,
+            walletCorrections = settings.quickEntryWalletPrefs,
+            historyWalletMap = quickEntryLearningManager.historyWalletMap,
+            learnedAmountMap = settings.quickEntryAmountPrefs,
+            historyAmountMap = quickEntryLearningManager.historyAmountMap,
             learningEnabled = settings.quickEntryLearningEnabled
         )
     }
@@ -698,16 +729,54 @@ class AddTransactionViewModel @Inject constructor(
         )
     }
 
+    fun applyQuickEntrySuggestedAmount() {
+        val suggested = draft.value.quickEntrySuggestedAmount ?: return
+        draft.update {
+            it.copy(
+                amount = suggested,
+                quickEntryFlags = it.quickEntryFlags - QuickEntryFlag.NO_AMOUNT,
+                error = null
+            )
+        }
+    }
+
     private fun applyQuickEntryParseResult(
         text: String,
         parseResult: QuickEntryParseResult,
         openPreviewIfNeeded: Boolean
     ) {
+        val debtIntent = parseResult.debtIntent
+        if (debtIntent != null) {
+            draft.update {
+                it.copy(
+                    quickEntryText = text,
+                    quickEntryActive = false,
+                    predictedCategoryId = null,
+                    quickEntryCandidates = emptyList(),
+                    quickEntryWalletCandidates = emptyList(),
+                    quickEntryReasons = debtIntent.reasons,
+                    quickEntrySuggestedAmount = null,
+                    quickEntrySuggestedAmountReason = null,
+                    quickEntryDebtIntent = debtIntent,
+                    quickEntryFlags = emptySet(),
+                    quickEntryExtraEntries = emptyList(),
+                    lastParseResult = parseResult,
+                    showQuickEntryPreview = false,
+                    previewEntries = emptyList()
+                )
+            }
+            return
+        }
         val parsed = parseResult.entries.firstOrNull()
         if (parsed == null) {
             draft.update {
                 it.copy(
                     quickEntryText = text,
+                    quickEntryReasons = emptyList(),
+                    quickEntrySuggestedAmount = null,
+                    quickEntrySuggestedAmountReason = null,
+                    quickEntryDebtIntent = null,
+                    quickEntryWalletCandidates = emptyList(),
                     lastParseResult = parseResult,
                     showQuickEntryPreview = false,
                     previewEntries = emptyList()
@@ -729,6 +798,11 @@ class AddTransactionViewModel @Inject constructor(
                 quickEntryActive = true,
                 predictedCategoryId = parsed.categoryId,
                 quickEntryCandidates = parsed.categoryCandidates,
+                quickEntryWalletCandidates = parsed.walletCandidates,
+                quickEntryReasons = parsed.reasons,
+                quickEntrySuggestedAmount = parsed.suggestedAmount,
+                quickEntrySuggestedAmountReason = parsed.suggestedAmountReason,
+                quickEntryDebtIntent = null,
                 quickEntryFlags = parsed.flags,
                 quickEntryExtraEntries = extraEntries,
                 lastParseResult = parseResult,
@@ -982,7 +1056,8 @@ class AddTransactionViewModel @Inject constructor(
                 note = entity.note,
                 chosenCategoryId = entity.categoryId,
                 predictedCategoryId = draft.value.predictedCategoryId,
-                walletId = entity.walletId
+                walletId = entity.walletId,
+                amount = entity.amount
             )
 
             val behavior = resolveConfirmationBehavior(
@@ -999,7 +1074,9 @@ class AddTransactionViewModel @Inject constructor(
                     chosenCategoryId = learningPayload.chosenCategoryId,
                     predictedCategoryId = learningPayload.predictedCategoryId,
                     categories = allCategories,
-                    walletId = learningPayload.walletId
+                    walletId = learningPayload.walletId,
+                    wallets = state.wallets,
+                    amount = learningPayload.amount
                 )
                 null
             } else {

@@ -1005,7 +1005,14 @@ fun PiecerApp(
                     focusQuickEntry = pendingFocusQuickEntry,
                     onQuickEntryFocusHandled = onQuickEntryFocusHandled,
                     launchVoiceEntry = pendingVoiceEntry,
-                    onVoiceEntryHandled = onVoiceEntryHandled
+                    onVoiceEntryHandled = onVoiceEntryHandled,
+                    onOpenDebtIntent = { intent ->
+                        debtsViewModel.prefillFromQuickEntry(intent)
+                        safeNavigateRoute(PiecerRoutes.DEBTS) {
+                            popUpTo(PiecerRoutes.ADD_TRANSACTION) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
                 )
             }
             composable(

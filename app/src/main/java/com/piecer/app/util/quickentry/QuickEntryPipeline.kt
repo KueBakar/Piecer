@@ -38,6 +38,20 @@ object QuickEntryPipeline {
             return QuickEntryParseResult(entries = emptyList(), normalizedText = "")
         }
 
+        val debtIntent = DebtIntentParser.parse(
+            normalizedText = normalized,
+            wallets = context.wallets,
+            nowMillis = context.nowMillis,
+            zoneId = context.zoneId
+        )
+        if (debtIntent != null) {
+            return QuickEntryParseResult(
+                entries = emptyList(),
+                normalizedText = normalized,
+                debtIntent = debtIntent
+            )
+        }
+
         val segmented = Segmenter.segment(
             normalizedText = normalized,
             wallets = context.wallets,
@@ -77,11 +91,22 @@ object QuickEntryPipeline {
             normalizedText = amountRes.remainingText,
             type = type,
             wallets = context.wallets,
-            lastUsedWalletId = if (sharedWalletId != null) null else context.lastUsedWalletId
+            lastUsedWalletId = if (sharedWalletId != null) null else context.lastUsedWalletId,
+            walletCorrections = context.walletCorrections,
+            historyWalletMap = context.historyWalletMap,
+            learningEnabled = context.learningEnabled
         )
 
-        val finalWalletId = walletRes.walletId ?: if (type != TransactionType.TRANSFER) sharedWalletId else null
-        val finalWalletName = walletRes.walletName ?: if (type != TransactionType.TRANSFER) sharedWalletName else null
+        val finalWalletId = if (walletRes.explicitlyMentioned) {
+            walletRes.walletId
+        } else {
+            (if (type != TransactionType.TRANSFER) sharedWalletId else null) ?: walletRes.walletId
+        }
+        val finalWalletName = if (walletRes.explicitlyMentioned) {
+            walletRes.walletName
+        } else {
+            (if (type != TransactionType.TRANSFER) sharedWalletName else null) ?: walletRes.walletName
+        }
 
         val categoryRes = if (type == TransactionType.TRANSFER) {
             CategoryResolution(categoryId = null, candidates = emptyList())
@@ -96,6 +121,37 @@ object QuickEntryPipeline {
         }
 
         val note = buildNote(walletRes.remainingText, type)
+
+        val suggestedAmount = if (amountRes.amount == null && context.learningEnabled && type != TransactionType.TRANSFER) {
+            resolveSuggestedAmount(
+                remainingText = walletRes.remainingText,
+                learnedAmountMap = context.learnedAmountMap,
+                historyAmountMap = context.historyAmountMap
+            )
+        } else {
+            null
+        }
+        val suggestedAmountReason = suggestedAmount?.let { "${formatRupiahCompact(it)} seperti biasa" }
+
+        val reasons = buildList {
+            val topCat = categoryRes.candidates.firstOrNull()
+            if (categoryRes.categoryId != null && topCat != null && topCat.reason.isNotBlank()) {
+                add(topCat.reason)
+            }
+            val wReason = walletRes.reason
+            if (finalWalletId != null && !wReason.isNullOrBlank()) {
+                add(wReason)
+            }
+            if (!dateRes.matchedText.isNullOrBlank()) {
+                add("${dateRes.matchedText}: tanggal")
+            }
+            if (suggestedAmountReason != null) {
+                add(suggestedAmountReason)
+            }
+            if (amountRes.isAmbiguousM) {
+                add("satuan 'm' ambigu: juta atau miliar")
+            }
+        }
 
         val flags = buildSet {
             if (amountRes.isAmbiguousM) add(QuickEntryFlag.AMBIGUOUS_M)
@@ -128,8 +184,56 @@ object QuickEntryPipeline {
             dateMillis = resolvedDateMillis,
             note = note,
             confidence = confidence,
-            flags = flags
+            flags = flags,
+            walletCandidates = walletRes.candidates,
+            amountUnitCandidates = amountRes.amountUnitCandidates,
+            suggestedAmount = suggestedAmount,
+            suggestedAmountReason = suggestedAmountReason,
+            reasons = reasons
         )
+    }
+
+    private fun resolveSuggestedAmount(
+        remainingText: String,
+        learnedAmountMap: Map<String, Long>,
+        historyAmountMap: Map<String, Long>
+    ): Long? {
+        if (remainingText.isBlank()) return null
+        val cleaned = remainingText.trim().lowercase()
+        val tokens = cleaned
+            .split(Regex("""[\s,;+]+"""))
+            .map { it.trim(',', '.', '-') }
+            .filter { it.length >= 3 && !it.all { ch -> ch.isDigit() } }
+
+        // 1. Prioritaskan pembelajaran langsung (DataStore)
+        for (key in learnedAmountMap.keys.sortedByDescending { it.length }) {
+            val k = key.trim().lowercase()
+            if (k.isEmpty()) continue
+            val matched = if (k.contains(' ')) {
+                Regex("""\b${Regex.escape(k)}\b""").containsMatchIn(cleaned)
+            } else {
+                tokens.any { it == k }
+            }
+            if (matched) return learnedAmountMap[key]
+        }
+
+        // 2. Fallback ke riwayat transaksi
+        for (token in tokens) {
+            historyAmountMap[token]?.let { return it }
+        }
+        return null
+    }
+
+    private fun formatRupiahCompact(amount: Long): String {
+        val digits = amount.toString()
+        val sb = StringBuilder("Rp")
+        val len = digits.length
+        for (i in 0 until len) {
+            sb.append(digits[i])
+            val rem = len - 1 - i
+            if (rem > 0 && rem % 3 == 0) sb.append('.')
+        }
+        return sb.toString()
     }
 
     private fun buildNote(remainingText: String, type: TransactionType): String {

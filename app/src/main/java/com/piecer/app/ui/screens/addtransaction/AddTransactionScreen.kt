@@ -65,8 +65,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.piecer.app.R
+import com.piecer.app.data.local.entity.DebtDirection
 import com.piecer.app.data.local.entity.RecurringInterval
 import com.piecer.app.data.local.entity.TransactionType
+import com.piecer.app.util.quickentry.DebtIntent
+import com.piecer.app.util.quickentry.DebtIntentAction
 import com.piecer.app.ui.components.AmountText
 import com.piecer.app.ui.components.AmountTone
 import com.piecer.app.ui.components.PiecerButton
@@ -90,7 +93,8 @@ fun AddTransactionScreen(
     focusQuickEntry: Boolean = false,
     onQuickEntryFocusHandled: () -> Unit = {},
     launchVoiceEntry: Boolean = false,
-    onVoiceEntryHandled: () -> Unit = {}
+    onVoiceEntryHandled: () -> Unit = {},
+    onOpenDebtIntent: (DebtIntent) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val spacing = PiecerTheme.spacing
@@ -283,6 +287,86 @@ fun AddTransactionScreen(
                             unfocusedContainerColor = colorScheme.surface
                         )
                     )
+                    if (uiState.quickEntryDebtIntent != null) {
+                        val intent = uiState.quickEntryDebtIntent!!
+                        Spacer(modifier = Modifier.height(spacing.xs))
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenDebtIntent(intent) },
+                            shape = MaterialTheme.shapes.medium,
+                            color = colorScheme.surfaceVariant,
+                            border = BorderStroke(
+                                width = androidx.compose.ui.unit.Dp.Hairline,
+                                color = colorScheme.primary
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = spacing.md, vertical = spacing.sm),
+                                verticalArrangement = Arrangement.spacedBy(spacing.xs)
+                            ) {
+                                Text(
+                                    text = stringResource(id = R.string.quick_entry_debt_intent_title),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colorScheme.primary
+                                )
+                                val summaryText = when {
+                                    intent.action == DebtIntentAction.PAYMENT ->
+                                        stringResource(id = R.string.quick_entry_debt_intent_payment, intent.personName)
+                                    intent.direction == DebtDirection.OWE_ME ->
+                                        stringResource(id = R.string.quick_entry_debt_intent_owe_me, intent.personName)
+                                    else ->
+                                        stringResource(id = R.string.quick_entry_debt_intent_i_owe, intent.personName)
+                                }
+                                val amountSuffix = intent.amount?.let { " • ${formatRupiah(it)}" }.orEmpty()
+                                Text(
+                                    text = summaryText + amountSuffix,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colorScheme.onSurface
+                                )
+                                Text(
+                                    text = stringResource(id = R.string.quick_entry_debt_intent_action),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                    if (uiState.quickEntrySuggestedAmountReason != null && uiState.amount == 0L) {
+                        Spacer(modifier = Modifier.height(spacing.xs))
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { viewModel.applyQuickEntrySuggestedAmount() },
+                            shape = MaterialTheme.shapes.medium,
+                            color = colorScheme.surfaceVariant,
+                            border = BorderStroke(
+                                width = androidx.compose.ui.unit.Dp.Hairline,
+                                color = colorScheme.outline
+                            )
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    id = R.string.quick_entry_suggested_amount,
+                                    uiState.quickEntrySuggestedAmountReason.orEmpty()
+                                ),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = spacing.md, vertical = spacing.sm)
+                            )
+                        }
+                    }
+                    if (uiState.quickEntryReasons.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(spacing.xs))
+                        Text(
+                            text = stringResource(
+                                id = R.string.quick_entry_reasons_label,
+                                uiState.quickEntryReasons.joinToString(" • ")
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colorScheme.onSurfaceVariant
+                        )
+                    }
                     if (uiState.canOpenQuickEntryPreview) {
                         Spacer(modifier = Modifier.height(spacing.xs))
                         Surface(

@@ -11,6 +11,8 @@ import com.piecer.app.data.repository.DebtRepository
 import com.piecer.app.data.repository.WalletRepository
 import com.piecer.app.util.DebtCalculator
 import com.piecer.app.util.DebtReminderHelper
+import com.piecer.app.util.quickentry.DebtIntent
+import com.piecer.app.util.quickentry.DebtIntentAction
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -152,6 +154,40 @@ class DebtsViewModel @Inject constructor(
         formState.value = DebtFormState(
             isVisible = true,
             walletId = defaultWalletId,
+            recordAsTransaction = false
+        )
+    }
+
+    fun prefillFromQuickEntry(intent: DebtIntent) {
+        val state = uiState.value
+        val targetWalletId = intent.walletId ?: state.wallets.firstOrNull()?.id
+        if (intent.action == DebtIntentAction.PAYMENT) {
+            val matchingDebt = state.items
+                .map { it.debt }
+                .firstOrNull { debt ->
+                    !DebtCalculator.isPaidOff(debt) &&
+                        debt.direction == intent.direction &&
+                        debt.personName.trim().equals(intent.personName.trim(), ignoreCase = true)
+                }
+            if (matchingDebt != null) {
+                paymentFormState.value = DebtPaymentFormState(
+                    debt = matchingDebt,
+                    amountInput = intent.amount?.toString().orEmpty(),
+                    walletId = targetWalletId ?: matchingDebt.walletId,
+                    note = intent.note,
+                    recordAsTransaction = false
+                )
+                return
+            }
+        }
+        formState.value = DebtFormState(
+            isVisible = true,
+            personName = intent.personName,
+            amountInput = intent.amount?.toString().orEmpty(),
+            direction = intent.direction,
+            dueDate = intent.dateMillis,
+            note = intent.note,
+            walletId = targetWalletId,
             recordAsTransaction = false
         )
     }

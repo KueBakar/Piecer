@@ -47,10 +47,15 @@ object NumberParser {
 
     private val scaleWords: Map<String, Long> = mapOf(
         "ribu" to 1_000L,
+        "ribuan" to 1_000L,
+        "rban" to 1_000L,
         "rebu" to 1_000L,
         "rb" to 1_000L,
         "k" to 1_000L,
         "juta" to 1_000_000L,
+        "jutaan" to 1_000_000L,
+        "jtan" to 1_000_000L,
+        "jeti" to 1_000_000L,
         "jt" to 1_000_000L,
         "miliar" to 1_000_000_000L,
         "milyar" to 1_000_000_000L
@@ -71,13 +76,19 @@ object NumberParser {
 
     // Perkalian: "3x15k", "3 x 15k", "3 @ 15k", "3@15.000", "3 x 1,5jt"
     private val multiplicationRegex = Regex(
-        """(?<![\d.,])\b(\d+)\s*[xX@]\s*(\d+(?:[.,]\d+)?)\s*(rb|ribu|rebu|k|jt|juta|miliar|milyar|m)?\b""",
+        """(?<![\d.,])\b(\d+)\s*[xX@*]\s*(\d+(?:[.,]\d+)?)\s*(ribuan|rban|rb-an|ribu|rebu|rb|k|jutaan|jtan|jt-an|juta|jeti|jt|miliar|milyar|m)?\b""",
         RegexOption.IGNORE_CASE
     )
 
-    // Angka dengan satuan: 1,5jt, 1.5jt, 25k, 25rb, 25.000rb, 1m, 2miliar
+    // Perkalian terbalik: "25rb x 3", "15k x 2", "25.000 x 3"
+    private val reverseMultiplicationRegex = Regex(
+        """(?<![\d.,])\b(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(ribuan|rban|rb-an|ribu|rebu|rb|k|jutaan|jtan|jt-an|juta|jeti|jt|miliar|milyar|m)?\s*[xX*]\s*(\d+)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
+    // Angka dengan satuan: 1,5jt, 1.5jt, 25k, 25rb, 20rban, 2 jeti, 2jtan, 25.000rb, 1m, 2miliar
     private val scaledNumberRegex = Regex(
-        """(?<![\d.,])\b(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(rb|ribu|rebu|k|jt|juta|miliar|milyar|m)\b""",
+        """(?<![\d.,])\b(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(ribuan|rban|rb-an|ribu|rebu|rb|k|jutaan|jtan|jt-an|juta|jeti|jt|miliar|milyar|m)\b""",
         RegexOption.IGNORE_CASE
     )
 
@@ -105,7 +116,31 @@ object NumberParser {
             return totalPrefixRegex.containsMatchIn(prefix)
         }
 
-        // 1. Perkalian (3x15k, 3 x 15k, 3 @ 15k)
+        // 1a. Perkalian terbalik (25rb x 3, 25.000 x 3) — cek lebih dulu bila sisi kiri punya satuan uang atau >= 100
+        for (m in reverseMultiplicationRegex.findAll(normalizedText)) {
+            if (isOccupied(m.range)) continue
+            val unitPriceStr = m.groupValues[1]
+            val unit = m.groupValues[2].lowercase()
+            val count = m.groupValues[3].toLongOrNull() ?: continue
+            val (multiplier, isAmbM) = unitMultiplier(unit)
+            val unitPrice = parseNumericWithOptionalMultiplier(unitPriceStr, multiplier) ?: continue
+            if (unit.isEmpty() && unitPrice < 100L) continue
+            val total = safeMultiply(count, unitPrice) ?: continue
+            if (total > 0L) {
+                matches += NumberMatch(
+                    value = total,
+                    hasMoneyUnit = unit.isNotEmpty() || unitPrice >= 100L,
+                    isAmbiguousM = isAmbM,
+                    isExplicitTotal = true,
+                    isMultiplication = true,
+                    range = m.range,
+                    rawText = m.value
+                )
+                occupied += m.range
+            }
+        }
+
+        // 1b. Perkalian (3x15k, 3 x 15k, 3 @ 15k)
         for (m in multiplicationRegex.findAll(normalizedText)) {
             if (isOccupied(m.range)) continue
             val count = m.groupValues[1].toLongOrNull() ?: continue
@@ -198,8 +233,8 @@ object NumberParser {
     }
 
     private fun unitMultiplier(unit: String): Pair<Long, Boolean> = when (unit.lowercase()) {
-        "k", "rb", "ribu", "rebu" -> 1_000L to false
-        "jt", "juta" -> 1_000_000L to false
+        "k", "rb", "ribu", "rebu", "rban", "ribuan", "rb-an" -> 1_000L to false
+        "jt", "juta", "jtan", "jutaan", "jeti", "jt-an" -> 1_000_000L to false
         "miliar", "milyar" -> 1_000_000_000L to false
         "m" -> 1_000_000L to true
         else -> 1L to false

@@ -10,10 +10,14 @@ data class WalletResolution(
     val walletName: String?,
     val toWalletName: String?,
     val remainingText: String,
-    val explicitlyMentioned: Boolean
+    val explicitlyMentioned: Boolean,
+    val candidates: List<WalletCandidate> = emptyList(),
+    val reason: String? = null
 )
 
 object WalletResolver {
+
+    const val CONFIDENCE_THRESHOLD = 0.55f
 
     private val cashAliases = setOf("tunai", "cash", "kontan")
     private val ewalletAliases = setOf("gopay", "ovo", "dana", "shopeepay", "linkaja")
@@ -29,7 +33,10 @@ object WalletResolver {
         normalizedText: String,
         type: TransactionType,
         wallets: List<WalletEntity>,
-        lastUsedWalletId: Long? = null
+        lastUsedWalletId: Long? = null,
+        walletCorrections: Map<String, String> = emptyMap(),
+        historyWalletMap: Map<String, Map<String, Int>> = emptyMap(),
+        learningEnabled: Boolean = true
     ): WalletResolution {
         if (wallets.isEmpty() || normalizedText.isBlank()) {
             val fallback = lastUsedWalletId?.let { id -> wallets.firstOrNull { it.id == id } }
@@ -107,49 +114,191 @@ object WalletResolver {
             )
         }
 
-        // Non-transfer: cari satu dompet yang disebut
-        for (wallet in sortedWallets) {
-            val match = findWalletInText(working, wallet)
-            if (match != null) {
-                working = working.removeRange(match.range)
-                // Hapus preposisi "pakai" / "via" / "di" / "dari" tepat sebelum dompet jika tersisa di akhir
-                val cleaned = working.replace(Regex("""\s+"""), " ").trim()
-                return WalletResolution(
+        // Non-transfer: kumpulkan semua kandidat dompet + skor (maks 3)
+        var explicitMatch: Pair<WalletEntity, String>? = null
+        val scoreMap = mutableMapOf<Long, WalletCandidate>()
+
+        fun recordCandidate(wallet: WalletEntity, score: Float, source: WalletMatchSource, reason: String) {
+            val prev = scoreMap[wallet.id]
+            if (prev == null || score > prev.score) {
+                scoreMap[wallet.id] = WalletCandidate(
                     walletId = wallet.id,
-                    toWalletId = null,
                     walletName = wallet.name,
-                    toWalletName = null,
-                    remainingText = cleaned,
-                    explicitlyMentioned = true
+                    score = score,
+                    source = source,
+                    reason = reason
                 )
             }
         }
 
-        // Fuzzy match terhadap nama dompet jika belum ketemu
-        val fuzzyMatch = findFuzzyWalletInText(working, sortedWallets)
-        if (fuzzyMatch != null) {
-            val (wallet, range) = fuzzyMatch
-            working = working.removeRange(range)
-            val cleaned = working.replace(Regex("""\s+"""), " ").trim()
+        // 1. Nama dompet / alias eksplisit
+        for (wallet in sortedWallets) {
+            val match = findWalletInText(working, wallet)
+            if (match != null) {
+                val matchedWord = match.value
+                val isDirect = matchedWord.equals(wallet.name.trim(), ignoreCase = true)
+                val source = if (isDirect) WalletMatchSource.DIRECT_NAME else WalletMatchSource.ALIAS
+                val reason = "$matchedWord: dompet ${wallet.name} (nama dompet)"
+                recordCandidate(wallet, 0.95f, source, reason)
+                if (explicitMatch == null) {
+                    explicitMatch = wallet to matchedWord
+                    working = working.removeRange(match.range)
+                }
+            }
+        }
+
+        // 2. Koreksi dompet pengguna dari DataStore (bobot 0.88f)
+        if (learningEnabled && walletCorrections.isNotEmpty()) {
+            val tokens = working.split(Regex("""[\s,;+]+""")).filter { it.isNotEmpty() }
+            for (key in walletCorrections.keys.sortedByDescending { it.length }) {
+                val k = key.trim().lowercase()
+                if (k.isEmpty()) continue
+                val matched = if (k.contains(' ')) {
+                    Regex("""\b${Regex.escape(k)}\b""").containsMatchIn(working)
+                } else {
+                    tokens.any { it == k }
+                }
+                if (matched) {
+                    val targetWalletName = walletCorrections[key].orEmpty()
+                    val wallet = findWalletByNameOrAlias(targetWalletName, sortedWallets)
+                    if (wallet != null) {
+                        recordCandidate(
+                            wallet,
+                            0.88f,
+                            WalletMatchSource.LEARNED_PREFERENCE,
+                            "terakhir kali kamu pakai ${wallet.name}"
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. Pemetaan merek -> dompet (mis. gofood/gojek -> GoPay bila ada)
+        val workingTokens = working.split(Regex("""[\s,;+]+""")).filter { it.isNotEmpty() }
+        for (token in workingTokens) {
+            val brandEntry = BrandDictionary.walletMappedSingleBrands[token] ?: continue
+            for (alias in brandEntry.walletAliases) {
+                val wallet = findWalletByNameOrAlias(alias, sortedWallets)
+                if (wallet != null) {
+                    recordCandidate(
+                        wallet,
+                        0.85f,
+                        WalletMatchSource.BRAND_SUGGESTION,
+                        "$token: dompet ${wallet.name} (merek)"
+                    )
+                }
+            }
+        }
+        for ((brandKey, brandRegex, brandEntry) in BrandDictionary.walletMappedMultiBrandPatterns) {
+            if (brandRegex.containsMatchIn(normalizedText)) {
+                for (alias in brandEntry.walletAliases) {
+                    val wallet = findWalletByNameOrAlias(alias, sortedWallets)
+                    if (wallet != null) {
+                        recordCandidate(
+                            wallet,
+                            0.85f,
+                            WalletMatchSource.BRAND_SUGGESTION,
+                            "$brandKey: dompet ${wallet.name} (merek)"
+                        )
+                    }
+                }
+            }
+        }
+
+        // 4. Riwayat kata kunci -> dompet
+        if (learningEnabled && historyWalletMap.isNotEmpty()) {
+            val tokens = working.split(Regex("""[\s,;+]+""")).filter { it.length >= 3 }
+            for (token in tokens) {
+                val walletCounts = historyWalletMap[token] ?: continue
+                val total = walletCounts.values.sum()
+                if (total <= 0) continue
+                for ((wName, count) in walletCounts) {
+                    val wallet = findWalletByNameOrAlias(wName, sortedWallets) ?: continue
+                    val dominance = count.toFloat() / total.toFloat()
+                    val score = (0.72f + 0.12f * dominance).coerceAtMost(0.84f)
+                    recordCandidate(
+                        wallet,
+                        score,
+                        WalletMatchSource.HISTORY,
+                        "$token: dompet ${wallet.name} (riwayat)"
+                    )
+                }
+            }
+        }
+
+        // 5. Fuzzy match terhadap nama dompet (bila belum ada kecocokan eksplisit)
+        if (explicitMatch == null) {
+            val fuzzyMatch = findFuzzyWalletInText(working, sortedWallets)
+            if (fuzzyMatch != null) {
+                val (wallet, range, dist, token) = fuzzyMatch
+                val score = if (dist == 1) 0.62f else 0.48f
+                recordCandidate(
+                    wallet,
+                    score,
+                    WalletMatchSource.FUZZY_NAME,
+                    "$token: dompet ${wallet.name} (mirip)"
+                )
+                if (score >= CONFIDENCE_THRESHOLD) {
+                    working = working.removeRange(range)
+                }
+            }
+        }
+
+        val candidates = scoreMap.values
+            .sortedByDescending { it.score }
+            .take(3)
+
+        val top = candidates.firstOrNull()
+        val cleaned = working.replace(Regex("""\s+"""), " ").trim()
+
+        if (top != null && top.score >= CONFIDENCE_THRESHOLD) {
             return WalletResolution(
-                walletId = wallet.id,
+                walletId = top.walletId,
                 toWalletId = null,
-                walletName = wallet.name,
+                walletName = top.walletName,
                 toWalletName = null,
                 remainingText = cleaned,
-                explicitlyMentioned = true
+                explicitlyMentioned = explicitMatch != null || top.source == WalletMatchSource.FUZZY_NAME || top.source == WalletMatchSource.BRAND_SUGGESTION,
+                candidates = candidates,
+                reason = top.reason
             )
         }
 
         val fallback = lastUsedWalletId?.let { id -> wallets.firstOrNull { it.id == id } }
+        val finalCandidates = if (candidates.isEmpty() && fallback != null) {
+            listOf(
+                WalletCandidate(
+                    walletId = fallback.id,
+                    walletName = fallback.name,
+                    score = 0.55f,
+                    source = WalletMatchSource.LAST_USED,
+                    reason = "dompet ${fallback.name} (terakhir dipakai)"
+                )
+            )
+        } else {
+            candidates
+        }
+
         return WalletResolution(
             walletId = fallback?.id,
             toWalletId = null,
             walletName = fallback?.name,
             toWalletName = null,
-            remainingText = working,
-            explicitlyMentioned = false
+            remainingText = cleaned,
+            explicitlyMentioned = false,
+            candidates = finalCandidates,
+            reason = fallback?.let { "dompet ${it.name} (terakhir dipakai)" }
         )
+    }
+
+    private fun findWalletByNameOrAlias(target: String, wallets: List<WalletEntity>): WalletEntity? {
+        val clean = target.trim().lowercase()
+        if (clean.isEmpty()) return null
+        wallets.firstOrNull { it.name.trim().equals(clean, ignoreCase = true) }?.let { return it }
+        return wallets.firstOrNull {
+            val w = it.name.trim().lowercase()
+            w.contains(clean) || clean.contains(w)
+        }
     }
 
     fun countDistinctWalletsMentioned(normalizedText: String, wallets: List<WalletEntity>): Int {
@@ -199,10 +348,17 @@ object WalletResolver {
         return patterns.distinct()
     }
 
+    private data class FuzzyWalletMatch(
+        val wallet: WalletEntity,
+        val range: IntRange,
+        val dist: Int,
+        val token: String
+    )
+
     private fun findFuzzyWalletInText(
         text: String,
         wallets: List<WalletEntity>
-    ): Pair<WalletEntity, IntRange>? {
+    ): FuzzyWalletMatch? {
         val tokenRegex = Regex("""[a-z0-9]+""")
         for (m in tokenRegex.findAll(text)) {
             val token = m.value
@@ -211,8 +367,9 @@ object WalletResolver {
                 val wName = wallet.name.trim().lowercase()
                 if (wName.length < 4 || wName.contains(' ')) continue
                 val maxDist = if (wName.length >= 7) 2 else 1
-                if (Normalizer.levenshteinDistance(token, wName, maxDist) <= maxDist) {
-                    return wallet to m.range
+                val dist = Normalizer.levenshteinDistance(token, wName, maxDist)
+                if (dist in 1..maxDist) {
+                    return FuzzyWalletMatch(wallet, m.range, dist, token)
                 }
             }
         }

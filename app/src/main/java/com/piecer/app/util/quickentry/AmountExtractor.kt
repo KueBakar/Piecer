@@ -4,7 +4,8 @@ data class AmountExtractionResult(
     val amount: Long?,
     val remainingText: String,
     val isAmbiguousM: Boolean,
-    val isMultiAmountAmbiguous: Boolean
+    val isMultiAmountAmbiguous: Boolean,
+    val amountUnitCandidates: List<AmountUnitCandidate> = emptyList()
 )
 
 object AmountExtractor {
@@ -70,11 +71,23 @@ object AmountExtractor {
         // Jika ada kata fungsi "total"/"semua"/"jadi" tepat sebelum angka yang dipilih, tetap bisa dibersihkan di note
         working = working.replace(Regex("""\s+"""), " ").trim()
 
+        val unitCandidates = if (chosen.isAmbiguousM) {
+            buildList {
+                add(AmountUnitCandidate("juta", 1_000_000L, chosen.value, 0.65f))
+                if (chosen.value <= Long.MAX_VALUE / 1_000L) {
+                    add(AmountUnitCandidate("miliar", 1_000_000_000L, chosen.value * 1_000L, 0.35f))
+                }
+            }
+        } else {
+            emptyList()
+        }
+
         return AmountExtractionResult(
             amount = chosen.value,
             remainingText = working,
             isAmbiguousM = chosen.isAmbiguousM,
-            isMultiAmountAmbiguous = isMultiAmbiguous
+            isMultiAmountAmbiguous = isMultiAmbiguous,
+            amountUnitCandidates = unitCandidates
         )
     }
 }

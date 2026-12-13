@@ -137,11 +137,25 @@ object Normalizer {
         "nontonin" to "nonton",
         "nyalon" to "salon",
         "ngobat" to "obat",
-        "periksa" to "dokter"
+        "periksa" to "dokter",
+        "nongkrong" to "nongkrong",
+        "nongki" to "nongkrong",
+        "ngecas" to "ngecas",
+        "ngecharge" to "ngecas",
+        "topup" to "topup",
+        "ngemil" to "cemilan",
+        "ngafe" to "kafe",
+        "ngebensin" to "bensin",
+        "pinjemin" to "pinjamin",
+        "minjemin" to "pinjamin",
+        "pinjem" to "pinjam",
+        "ngutang" to "utang",
+        "hutang" to "utang"
     )
 
     private val rpPrefixRegex = Regex("""(?<![a-z])rp\.?\s*(?=\d)""")
     private val rpStandaloneRegex = Regex("""\b(?:rp|rupiah)\b\.?""")
+    private val rupiahDashSuffixRegex = Regex("""(?<=\d),-(?=\s|$)""")
     private val strayPunctRegex = Regex("""[!?"'()\[\]{}:~]""")
     private val multiSpaceRegex = Regex("""[ \t]+""")
     private val commaBetweenWordsRegex = Regex("""(?<!\d),(?!\d)|(?<=\d),(?!\d{1,3}(?:\D|$))""")
@@ -157,6 +171,7 @@ object Normalizer {
             addAll(TypeDetector.allKeywordsSet)
             addAll(AmountExtractor.quantityUnitsSet)
             addAll(CategoryResolver.allDictionarySingleWords)
+            addAll(BrandDictionary.allBrandSingleWords)
             addAll(WalletResolver.allKnownAliases)
         }.filter { it.length >= 4 && it.all { ch -> ch in 'a'..'z' } }
         allWords.groupBy { it.length }
@@ -171,7 +186,15 @@ object Normalizer {
             addAll(TypeDetector.allKeywordsSet)
             addAll(AmountExtractor.quantityUnitsSet)
             addAll(CategoryResolver.allDictionarySingleWords)
+            addAll(BrandDictionary.allBrandSingleWords)
             addAll(WalletResolver.allKnownAliases)
+            add("pinjamin")
+            add("pinjam")
+            add("utang")
+            add("piutang")
+            add("cicil")
+            add("lunasi")
+            add("kasih")
             add("dari")
             add("ke")
             add("pakai")
@@ -201,9 +224,10 @@ object Normalizer {
             .replace("\r\n", "\n")
             .replace('\r', '\n')
 
-        // Hapus "rp" / "rupiah"
+        // Hapus "rp" / "rupiah" dan akhiran ",-" pada nominal (mis. "rp 25.000,-")
         text = rpPrefixRegex.replace(text, "")
         text = rpStandaloneRegex.replace(text, " ")
+        text = rupiahDashSuffixRegex.replace(text, "")
 
         // Rapikan tanda baca pengganggu tapi pertahankan koma/titik angka, +, ;, \n, @
         text = strayPunctRegex.replace(text, " ")

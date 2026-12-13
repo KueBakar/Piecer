@@ -173,6 +173,7 @@ object CategoryResolver {
             "makan", "minum", "sarapan", "jajan", "snack", "cemilan", "kuliner", "catering",
             "bakso", "geprek", "cimol", "seblak", "batagor", "siomay", "martabak", "gorengan",
             "boba", "kopi", "soto", "penyetan", "warteg", "kafe", "cafe", "resto", "restoran",
+            "nongkrong", "nongki", "ngopi",
             "warung", "kantin", "gofood", "grabfood", "shopeefood",
             "nasi", "mie", "bihun", "kwetiau", "lontong", "ketupat", "bubur", "roti", "kue",
             "donat", "biskuit", "keripik", "kerupuk", "cireng", "cilok", "cilor", "maklor",
@@ -204,7 +205,7 @@ object CategoryResolver {
             "stnk", "sim", "tilang", "valet"
         ),
         "Tagihan" to listOf(
-            "tagihan", "bill", "listrik", "pln", "token", "kwh",
+            "tagihan", "bill", "listrik", "pln", "token", "kwh", "ngecas",
             "wifi", "internet", "indihome", "biznet", "firstmedia", "myrepublic", "cbn", "oxygen",
             "pulsa", "kuota", "paket", "telkomsel", "indosat", "xl", "axis", "tri", "smartfren", "byu",
             "pdam", "pam", "gas", "pgn", "lpg", "elpiji", "bright",
@@ -229,6 +230,7 @@ object CategoryResolver {
             "deterjen", "pewangi", "pelembut", "pel", "sapu", "ember", "handuk", "sprei",
             "bantal", "selimut", "gorden", "lampu", "baterai", "charger", "kabel", "casing",
             "earphone", "headset", "mouse", "keyboard", "flashdisk", "elektronik", "gadget",
+            "laptop", "hp", "smartphone", "tablet", "monitor", "printer",
             "kado", "souvenir", "parsel", "hampers", "perlengkapan", "perabot", "furniture"
         ),
         "Hiburan" to listOf(
@@ -283,6 +285,12 @@ object CategoryResolver {
         )
     )
 
+    private val precompiledPhraseEntries: List<Triple<String, Regex, Pair<String, CategoryType>>> by lazy {
+        phraseDictionary.entries.map { (phrase, pair) ->
+            Triple(phrase, Regex("""\b${Regex.escape(phrase)}\b"""), pair)
+        }
+    }
+
     val allDictionarySingleWords: Set<String> by lazy {
         buildSet {
             expenseKeywords.values.flatten().forEach { if (!it.contains(' ')) add(it) }
@@ -316,13 +324,18 @@ object CategoryResolver {
             .map { it.trim(',', '.', '-') }
             .filter { it.isNotEmpty() && !it.all { ch -> ch.isDigit() } && it !in stopWords }
 
-        // Map: CategoryEntity.id -> best (score, source)
-        val scoreMap = mutableMapOf<Long, Pair<Float, CategoryMatchSource>>()
+        // Map: CategoryEntity.id -> Triple(score, source, reason)
+        val scoreMap = mutableMapOf<Long, Triple<Float, CategoryMatchSource, String>>()
 
-        fun recordScore(category: CategoryEntity, score: Float, source: CategoryMatchSource) {
+        fun recordScore(
+            category: CategoryEntity,
+            score: Float,
+            source: CategoryMatchSource,
+            reason: String
+        ) {
             val current = scoreMap[category.id]
             if (current == null || score > current.first) {
-                scoreMap[category.id] = score to source
+                scoreMap[category.id] = Triple(score, source, reason)
             }
         }
 
@@ -332,7 +345,12 @@ object CategoryResolver {
             if (matchedCorrectionCat != null) {
                 val target = mapCategoryName(matchedCorrectionCat, activeCategories, allowFallbackLainnya = false)
                 if (target != null) {
-                    recordScore(target, 1.0f, CategoryMatchSource.USER_CORRECTION)
+                    recordScore(
+                        target,
+                        1.0f,
+                        CategoryMatchSource.USER_CORRECTION,
+                        "terakhir kali kamu pilih ${target.name}"
+                    )
                 }
             }
         }
@@ -348,7 +366,12 @@ object CategoryResolver {
                     val target = mapCategoryName(catName, activeCategories, allowFallbackLainnya = false) ?: continue
                     val dominance = count.toFloat() / total.toFloat()
                     val score = (0.78f + 0.12f * dominance).coerceAtMost(0.90f)
-                    recordScore(target, score, CategoryMatchSource.HISTORY)
+                    recordScore(
+                        target,
+                        score,
+                        CategoryMatchSource.HISTORY,
+                        "$token: ${target.name} (riwayat)"
+                    )
                 }
             }
         }
@@ -359,18 +382,47 @@ object CategoryResolver {
             if (catNameLower.isNotEmpty() &&
                 Regex("""\b${Regex.escape(catNameLower)}\b""").containsMatchIn(normalizedText)
             ) {
-                recordScore(cat, 0.92f, CategoryMatchSource.DIRECT_NAME)
+                recordScore(
+                    cat,
+                    0.92f,
+                    CategoryMatchSource.DIRECT_NAME,
+                    "${cat.name}: cocok langsung"
+                )
             }
         }
 
-        // Lapisan (c): Kamus bawaan besar — frasa gabungan berbobot lebih tinggi (0.86f) dari kata tunggal (0.72f)
-        for ((phrase, catPair) in phraseDictionary) {
+        // Lapisan (c1): Kamus merek dan tempat (300+ entri) — O(1) per token + regex precompiled untuk frasa
+        for (token in tokens) {
+            val brandEntry = BrandDictionary.singleWordBrands[token] ?: continue
+            if (brandEntry.categoryType != targetCatType) continue
+            val target = mapCategoryName(brandEntry.categoryName, activeCategories, allowFallbackLainnya = true)
+            if (target != null) {
+                recordScore(target, 0.76f, CategoryMatchSource.BUILTIN_KEYWORD, "$token: ${target.name} (kamus)")
+            }
+        }
+        for ((brandKey, brandRegex, brandEntry) in BrandDictionary.multiWordBrandPatterns) {
+            if (brandEntry.categoryType != targetCatType) continue
+            if (brandRegex.containsMatchIn(normalizedText)) {
+                val target = mapCategoryName(brandEntry.categoryName, activeCategories, allowFallbackLainnya = true)
+                if (target != null) {
+                    recordScore(target, 0.86f, CategoryMatchSource.BUILTIN_PHRASE, "$brandKey: ${target.name} (kamus)")
+                }
+            }
+        }
+
+        // Lapisan (c2): Kamus bawaan besar — frasa gabungan berbobot lebih tinggi (0.86f) dari kata tunggal (0.72f)
+        for ((phrase, phraseRegex, catPair) in precompiledPhraseEntries) {
             val (catName, catType) = catPair
             if (catType != targetCatType) continue
-            if (Regex("""\b${Regex.escape(phrase)}\b""").containsMatchIn(normalizedText)) {
+            if (phraseRegex.containsMatchIn(normalizedText)) {
                 val target = mapCategoryName(catName, activeCategories, allowFallbackLainnya = true)
                 if (target != null) {
-                    recordScore(target, 0.86f, CategoryMatchSource.BUILTIN_PHRASE)
+                    recordScore(
+                        target,
+                        0.86f,
+                        CategoryMatchSource.BUILTIN_PHRASE,
+                        "$phrase: ${target.name} (kamus)"
+                    )
                 }
             }
         }
@@ -384,7 +436,6 @@ object CategoryResolver {
                     tokens.any { it == kw }
                 }
                 if (matched) {
-                    // Untuk "Lainnya" di INCOME (proyek/freelance), hanya cocokkan bila kategori target ada atau ada "Lainnya"
                     val target = mapCategoryName(
                         catName = catName,
                         activeCategories = activeCategories,
@@ -392,7 +443,12 @@ object CategoryResolver {
                     )
                     if (target != null) {
                         val score = if (kw.contains(' ')) 0.84f else 0.72f
-                        recordScore(target, score, CategoryMatchSource.BUILTIN_KEYWORD)
+                        recordScore(
+                            target,
+                            score,
+                            CategoryMatchSource.BUILTIN_KEYWORD,
+                            "$kw: ${target.name} (kamus)"
+                        )
                     }
                 }
             }
@@ -408,19 +464,25 @@ object CategoryResolver {
                 val dist = Normalizer.levenshteinDistance(token, catNameLower, maxDist)
                 if (dist in 1..maxDist) {
                     val score = if (dist == 1) 0.65f else 0.50f
-                    recordScore(cat, score, CategoryMatchSource.FUZZY_NAME)
+                    recordScore(
+                        cat,
+                        score,
+                        CategoryMatchSource.FUZZY_NAME,
+                        "$token: ${cat.name} (mirip)"
+                    )
                 }
             }
         }
 
         val candidates = scoreMap.entries
-            .mapNotNull { (catId, pair) ->
+            .mapNotNull { (catId, triple) ->
                 val cat = activeCategories.firstOrNull { it.id == catId } ?: return@mapNotNull null
                 CategoryCandidate(
                     categoryId = cat.id,
                     categoryName = cat.name,
-                    score = pair.first,
-                    source = pair.second
+                    score = triple.first,
+                    source = triple.second,
+                    reason = triple.third
                 )
             }
             .sortedByDescending { it.score }
@@ -512,6 +574,73 @@ object CategoryResolver {
                 val counts = result.getOrPut(token) { HashMap() }
                 counts[cat.name] = (counts[cat.name] ?: 0) + 1
             }
+        }
+        return result
+    }
+
+    /**
+     * Membangun peta kata -> frekuensi dompet dari maksimal 1000 transaksi terbaru yang memiliki catatan.
+     */
+    fun buildHistoryWalletMap(
+        transactions: List<TransactionEntity>,
+        walletsById: Map<Long, com.piecer.app.data.local.entity.WalletEntity>
+    ): Map<String, Map<String, Int>> {
+        val result = HashMap<String, MutableMap<String, Int>>()
+        var processed = 0
+        for (tx in transactions) {
+            if (processed >= 1000) break
+            val note = tx.note.trim()
+            if (note.isEmpty()) continue
+            val wallet = walletsById[tx.walletId] ?: continue
+
+            processed++
+            val normalizedNote = Normalizer.normalize(note)
+            val tokens = normalizedNote
+                .split(Regex("""[\s,;+]+"""))
+                .map { it.trim(',', '.', '-') }
+                .filter { it.length >= 3 && !it.all { ch -> ch.isDigit() } && it !in stopWords }
+                .distinct()
+
+            for (token in tokens) {
+                val counts = result.getOrPut(token) { HashMap() }
+                counts[wallet.name] = (counts[wallet.name] ?: 0) + 1
+            }
+        }
+        return result
+    }
+
+    /**
+     * Membangun peta kata -> nominal paling umum (modus, atau terbaru bila seri) dari maksimal 1000 transaksi terbaru.
+     */
+    fun buildHistoryAmountMap(
+        transactions: List<TransactionEntity>
+    ): Map<String, Long> {
+        val freqByToken = HashMap<String, MutableMap<Long, Int>>()
+        var processed = 0
+        for (tx in transactions) {
+            if (processed >= 1000) break
+            if (tx.type == TransactionType.TRANSFER || tx.amount <= 0L) continue
+            val note = tx.note.trim()
+            if (note.isEmpty()) continue
+
+            processed++
+            val normalizedNote = Normalizer.normalize(note)
+            val tokens = normalizedNote
+                .split(Regex("""[\s,;+]+"""))
+                .map { it.trim(',', '.', '-') }
+                .filter { it.length >= 3 && !it.all { ch -> ch.isDigit() } && it !in stopWords }
+                .distinct()
+
+            for (token in tokens) {
+                val counts = freqByToken.getOrPut(token) { HashMap() }
+                counts[tx.amount] = (counts[tx.amount] ?: 0) + 1
+            }
+        }
+
+        val result = HashMap<String, Long>()
+        for ((token, counts) in freqByToken) {
+            val best = counts.maxByOrNull { it.value }?.key ?: continue
+            result[token] = best
         }
         return result
     }

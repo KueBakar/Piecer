@@ -38,7 +38,8 @@ data class PendingLearningPayload(
     val note: String,
     val chosenCategoryId: Long?,
     val predictedCategoryId: Long?,
-    val walletId: Long?
+    val walletId: Long?,
+    val amount: Long? = null
 )
 
 data class PendingConfirmationCommit(

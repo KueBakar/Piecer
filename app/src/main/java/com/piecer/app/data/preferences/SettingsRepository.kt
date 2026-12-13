@@ -56,6 +56,8 @@ data class AppSettings(
     val lastReminderFiredAtMillis: Long = 0L,
     val quickEntryLearningEnabled: Boolean = true,
     val quickEntryCorrections: Map<String, String> = emptyMap(),
+    val quickEntryWalletPrefs: Map<String, String> = emptyMap(),
+    val quickEntryAmountPrefs: Map<String, Long> = emptyMap(),
     val lastUsedWalletId: Long? = null,
     val voiceEntryEnabled: Boolean = true,
     val voiceInfoShown: Boolean = false,
@@ -127,6 +129,8 @@ class SettingsRepository @Inject constructor(
         val LAST_REMINDER_FIRED_AT_MILLIS = longPreferencesKey("last_reminder_fired_at_millis")
         val QUICK_ENTRY_LEARNING_ENABLED = booleanPreferencesKey("quick_entry_learning_enabled")
         val QUICK_ENTRY_CORRECTIONS = stringPreferencesKey("quick_entry_corrections")
+        val QUICK_ENTRY_WALLET_PREFS = stringPreferencesKey("quick_entry_wallet_prefs")
+        val QUICK_ENTRY_AMOUNT_PREFS = stringPreferencesKey("quick_entry_amount_prefs")
         val LAST_USED_WALLET_ID = longPreferencesKey("last_used_wallet_id")
         val VOICE_ENTRY_ENABLED = booleanPreferencesKey("voice_entry_enabled")
         val VOICE_INFO_SHOWN = booleanPreferencesKey("voice_info_shown")
@@ -204,6 +208,8 @@ class SettingsRepository @Inject constructor(
             lastReminderFiredAtMillis = prefs[Keys.LAST_REMINDER_FIRED_AT_MILLIS] ?: 0L,
             quickEntryLearningEnabled = prefs[Keys.QUICK_ENTRY_LEARNING_ENABLED] ?: true,
             quickEntryCorrections = decodeCorrections(prefs[Keys.QUICK_ENTRY_CORRECTIONS]),
+            quickEntryWalletPrefs = decodeCorrections(prefs[Keys.QUICK_ENTRY_WALLET_PREFS]),
+            quickEntryAmountPrefs = decodeAmountPrefs(prefs[Keys.QUICK_ENTRY_AMOUNT_PREFS]),
             lastUsedWalletId = prefs[Keys.LAST_USED_WALLET_ID],
             voiceEntryEnabled = prefs[Keys.VOICE_ENTRY_ENABLED] ?: true,
             voiceInfoShown = prefs[Keys.VOICE_INFO_SHOWN] ?: false,
@@ -443,8 +449,8 @@ class SettingsRepository @Inject constructor(
             val current = decodeCorrections(prefs[Keys.QUICK_ENTRY_CORRECTIONS]).toMutableMap()
             current.remove(cleanKey)
             current[cleanKey] = cleanCat
-            // Batasi maksimal 500 entri (buang yang paling lama)
-            while (current.size > 500) {
+            // Batasi maksimal 1000 entri (buang yang paling lama)
+            while (current.size > 1000) {
                 val oldestKey = current.keys.firstOrNull() ?: break
                 current.remove(oldestKey)
             }
@@ -452,8 +458,43 @@ class SettingsRepository @Inject constructor(
         }
     }
 
+    suspend fun saveQuickEntryWalletPreference(keyword: String, walletName: String) {
+        val cleanKey = keyword.trim().lowercase()
+        val cleanWallet = walletName.trim()
+        if (cleanKey.isEmpty() || cleanWallet.isEmpty()) return
+        context.settingsDataStore.edit { prefs ->
+            val current = decodeCorrections(prefs[Keys.QUICK_ENTRY_WALLET_PREFS]).toMutableMap()
+            current.remove(cleanKey)
+            current[cleanKey] = cleanWallet
+            while (current.size > 1000) {
+                val oldestKey = current.keys.firstOrNull() ?: break
+                current.remove(oldestKey)
+            }
+            prefs[Keys.QUICK_ENTRY_WALLET_PREFS] = encodeCorrections(current)
+        }
+    }
+
+    suspend fun saveQuickEntryAmountPreference(keyword: String, amount: Long) {
+        val cleanKey = keyword.trim().lowercase()
+        if (cleanKey.isEmpty() || amount <= 0L) return
+        context.settingsDataStore.edit { prefs ->
+            val current = decodeAmountPrefs(prefs[Keys.QUICK_ENTRY_AMOUNT_PREFS]).toMutableMap()
+            current.remove(cleanKey)
+            current[cleanKey] = amount
+            while (current.size > 1000) {
+                val oldestKey = current.keys.firstOrNull() ?: break
+                current.remove(oldestKey)
+            }
+            prefs[Keys.QUICK_ENTRY_AMOUNT_PREFS] = encodeAmountPrefs(current)
+        }
+    }
+
     suspend fun clearQuickEntryCorrections() {
-        context.settingsDataStore.edit { it.remove(Keys.QUICK_ENTRY_CORRECTIONS) }
+        context.settingsDataStore.edit {
+            it.remove(Keys.QUICK_ENTRY_CORRECTIONS)
+            it.remove(Keys.QUICK_ENTRY_WALLET_PREFS)
+            it.remove(Keys.QUICK_ENTRY_AMOUNT_PREFS)
+        }
     }
 
     suspend fun setHomeSelectedWalletId(walletId: Long?) {
@@ -519,6 +560,31 @@ class SettingsRepository @Inject constructor(
     }
 
     private fun encodeCorrections(map: Map<String, String>): String {
+        val obj = org.json.JSONObject()
+        for ((k, v) in map) {
+            obj.put(k, v)
+        }
+        return obj.toString()
+    }
+
+    private fun decodeAmountPrefs(raw: String?): Map<String, Long> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val obj = org.json.JSONObject(raw)
+            val result = LinkedHashMap<String, Long>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = obj.optLong(k, 0L)
+                if (k.isNotBlank() && v > 0L) {
+                    result[k] = v
+                }
+            }
+            result
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun encodeAmountPrefs(map: Map<String, Long>): String {
         val obj = org.json.JSONObject()
         for ((k, v) in map) {
             obj.put(k, v)
