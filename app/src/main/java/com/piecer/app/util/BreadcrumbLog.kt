@@ -69,6 +69,14 @@ class BreadcrumbStore(
         }
     }
 
+    fun clearMatching(predicate: (String) -> Boolean) {
+        synchronized(lock) {
+            if (buffer.removeAll(predicate)) {
+                persistLocked()
+            }
+        }
+    }
+
     private fun loadFromFile() {
         val target = file ?: return
         synchronized(lock) {
@@ -169,6 +177,14 @@ object BreadcrumbLog {
         ioExecutor.execute {
             runCatching {
                 store?.clear()
+            }
+        }
+    }
+
+    fun clearSlowFrames() {
+        ioExecutor.execute {
+            runCatching {
+                store?.clearMatching { it.contains("SLOW_FRAME") }
             }
         }
     }

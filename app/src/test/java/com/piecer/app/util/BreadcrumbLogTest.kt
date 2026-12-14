@@ -75,4 +75,22 @@ class BreadcrumbLogTest {
         assertTrue(store.entries().isEmpty())
         assertFalse(logFile.exists())
     }
+
+    @Test
+    fun `clearMatching removes only slow frame entries`() {
+        val logFile = File(tempFolder.root, "breadcrumbs_slow_clear.log")
+        val store = BreadcrumbStore(
+            file = logFile,
+            clock = { 1_700_000_000_000L },
+            zoneId = ZoneOffset.UTC
+        )
+
+        store.record("NAV", "route=home", syncWrite = true)
+        store.record("PERF", "SLOW_FRAME route=add_transaction worst=118ms count=7", syncWrite = true)
+        store.clearMatching { it.contains("SLOW_FRAME") }
+
+        val entries = store.entries()
+        assertEquals(1, entries.size)
+        assertTrue(entries.first().contains("[NAV] route=home"))
+    }
 }

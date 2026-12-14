@@ -12,6 +12,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -43,10 +45,12 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -66,6 +70,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.piecer.app.R
 import com.piecer.app.data.local.entity.TransactionType
 import com.piecer.app.ui.theme.Charcoal
@@ -91,13 +98,15 @@ fun TransactionSuccessScreen(
     onRecordAgain: (TransactionType) -> Unit,
     onUndo: () -> Unit,
     onCommit: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    autoCloseDurationMs: Long? = TransactionSuccessTiming.AUTO_CLOSE_DURATION_MS
 ) {
     val colors = PiecerTheme.colors
     val spacing = PiecerTheme.spacing
     val reduceMotion = LocalReduceMotion.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     val latestOnDone by rememberUpdatedState(onDone)
     val latestOnCommit by rememberUpdatedState(onCommit)
@@ -118,43 +127,90 @@ fun TransactionSuccessScreen(
         SuccessAccentKind.SKY -> colors.sky
     }
 
-    var hasInteracted by remember(payload) { mutableStateOf(false) }
-    var isUndoing by remember(payload) { mutableStateOf(false) }
-    var hasUndone by remember(payload) { mutableStateOf(false) }
-    var hapticFired by remember(payload) { mutableStateOf(false) }
-    var timerElapsedMs by remember(payload) { mutableLongStateOf(0L) }
+    var entranceCompleted by rememberSaveable { mutableStateOf(false) }
+    var hapticFired by rememberSaveable { mutableStateOf(false) }
+    var isUndoing by remember { mutableStateOf(false) }
+    var hasUndone by rememberSaveable { mutableStateOf(false) }
+    var elapsedAutoCloseMs by rememberSaveable { mutableLongStateOf(0L) }
+    var elapsedUndoMs by rememberSaveable { mutableLongStateOf(0L) }
+    var phase by rememberSaveable { mutableStateOf(TransactionSuccessPhase.SHOWING) }
+    var isPressed by remember { mutableStateOf(false) }
+    var isBackgrounded by remember { mutableStateOf(false) }
+    var closeDispatched by remember { mutableStateOf(false) }
 
-    val timelineMs = remember(payload, reduceMotion) {
-        Animatable(if (reduceMotion) TransactionSuccessTiming.ORCHESTRATION_DURATION_MS.toFloat() else 0f)
-    }
-    val reduceMotionAlpha = remember(payload, reduceMotion) {
-        Animatable(if (reduceMotion) 0f else 1f)
+    fun currentMachineState(): TransactionSuccessState = TransactionSuccessState(
+        phase = phase,
+        entranceStarted = true,
+        entranceCompleted = entranceCompleted,
+        isPressed = isPressed,
+        isBackgrounded = isBackgrounded,
+        elapsedAutoCloseMs = elapsedAutoCloseMs
+    )
+
+    fun applyMachineState(next: TransactionSuccessState) {
+        phase = next.phase
+        isPressed = next.isPressed
+        isBackgrounded = next.isBackgrounded
+        elapsedAutoCloseMs = next.elapsedAutoCloseMs
     }
 
-    val commitAndDone: () -> Unit = {
-        latestOnCommit()
-        latestOnDone()
+    fun dispatchEvent(event: TransactionSuccessEvent) {
+        applyMachineState(reduceTransactionSuccessState(currentMachineState(), event))
+    }
+
+    val timelineMs = remember(reduceMotion) {
+        Animatable(
+            if (reduceMotion || entranceCompleted) {
+                TransactionSuccessTiming.ORCHESTRATION_DURATION_MS.toFloat()
+            } else {
+                0f
+            }
+        )
+    }
+    val reduceMotionAlpha = remember(reduceMotion) {
+        Animatable(if (!reduceMotion || entranceCompleted) 1f else 0f)
     }
 
     BackHandler(enabled = !isUndoing) {
-        hasInteracted = true
-        commitAndDone()
+        dispatchEvent(TransactionSuccessEvent.DONE)
     }
 
-    // Orkestrasi animasi 1,6 detik (atau fade saja saat Kurangi animasi aktif)
-    LaunchedEffect(payload, reduceMotion) {
-        if (reduceMotion) {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            hapticFired = true
-            reduceMotionAlpha.animateTo(1f, animationSpec = tween(220, easing = LinearEasing))
-        } else {
-            timelineMs.animateTo(
-                targetValue = TransactionSuccessTiming.ORCHESTRATION_DURATION_MS.toFloat(),
-                animationSpec = tween(
-                    durationMillis = TransactionSuccessTiming.ORCHESTRATION_DURATION_MS,
-                    easing = LinearEasing
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    applyMachineState(onTransactionSuccessBackground(currentMachineState()))
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    applyMachineState(onTransactionSuccessForeground(currentMachineState()))
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Orkestrasi animasi masuk berjalan SEKALI; jeda/lanjut tidak pernah mereset animasi atau alpha
+    LaunchedEffect(reduceMotion) {
+        if (!entranceCompleted) {
+            if (reduceMotion) {
+                if (!hapticFired) {
+                    hapticFired = true
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+                reduceMotionAlpha.animateTo(1f, animationSpec = tween(220, easing = LinearEasing))
+                entranceCompleted = true
+            } else {
+                timelineMs.animateTo(
+                    targetValue = TransactionSuccessTiming.ORCHESTRATION_DURATION_MS.toFloat(),
+                    animationSpec = tween(
+                        durationMillis = TransactionSuccessTiming.ORCHESTRATION_DURATION_MS,
+                        easing = LinearEasing
+                    )
                 )
-            )
+                entranceCompleted = true
+            }
         }
     }
 
@@ -166,58 +222,87 @@ fun TransactionSuccessScreen(
         }
     }
 
-    // Penghitung terpadu untuk auto-tutup 2,4 detik & hitung mundur undo 8 detik
-    LaunchedEffect(payload) {
-        val startNanos = withFrameNanos { it }
+    // Penghitung terpadu: auto-tutup (berjalan hanya saat SHOWING) & hitung mundur undo 8 detik
+    LaunchedEffect(autoCloseDurationMs) {
+        var lastNanos = withFrameNanos { it }
         var committedOnExpire = false
         while (true) {
+            delay(50L)
             val nowNanos = withFrameNanos { it }
-            val elapsed = ((nowNanos - startNanos) / 1_000_000L).coerceAtLeast(0L)
-            timerElapsedMs = elapsed
+            val deltaMs = ((nowNanos - lastNanos) / 1_000_000L).coerceAtLeast(0L)
+            lastNanos = nowNanos
 
-            if (shouldAutoClose(elapsed, hasInteracted)) {
-                latestOnCommit()
-                latestOnDone()
-                break
-            }
-
-            if (elapsed >= TransactionSuccessTiming.UNDO_DURATION_MS && !committedOnExpire) {
+            elapsedUndoMs = (elapsedUndoMs + deltaMs).coerceAtLeast(0L)
+            if (elapsedUndoMs >= TransactionSuccessTiming.UNDO_DURATION_MS && !committedOnExpire) {
                 committedOnExpire = true
                 latestOnCommit()
             }
 
-            if (elapsed >= TransactionSuccessTiming.UNDO_DURATION_MS && hasInteracted) {
+            val next = advanceAutoCloseTimer(
+                state = currentMachineState(),
+                deltaMs = deltaMs,
+                durationMs = autoCloseDurationMs
+            )
+            applyMachineState(next)
+            if (next.phase == TransactionSuccessPhase.CLOSING || next.phase == TransactionSuccessPhase.CLOSED) {
                 break
             }
-            delay(50L)
+        }
+    }
+
+    // Navigasi tutup dipicu SEKALI saat memasuki status Menutup (CLOSING)
+    LaunchedEffect(phase) {
+        if (phase == TransactionSuccessPhase.CLOSING && !closeDispatched && !isUndoing) {
+            closeDispatched = true
+            latestOnCommit()
+            latestOnDone()
+            dispatchEvent(TransactionSuccessEvent.CLOSE_COMPLETE)
         }
     }
 
     val slideDistancePx = remember(density) { with(density) { 18.dp.toPx() } }
+    val swipeCloseThresholdPx = remember(density) { with(density) { 96.dp.toPx() } }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(Ink)
-            .graphicsLayer { alpha = reduceMotionAlpha.value }
-            .pointerInput(payload) {
+            .graphicsLayer {
+                alpha = if (reduceMotion) reduceMotionAlpha.value else 1f
+            }
+            .pointerInput(Unit) {
                 awaitPointerEventScope {
+                    var wasPressed = false
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
-                        if (event.changes.any { it.pressed }) {
-                            hasInteracted = true
+                        val nowPressed = event.changes.any { it.pressed }
+                        if (nowPressed && !wasPressed) {
+                            wasPressed = true
+                            dispatchEvent(TransactionSuccessEvent.PRESS)
+                        } else if (!nowPressed && wasPressed) {
+                            wasPressed = false
+                            dispatchEvent(TransactionSuccessEvent.RELEASE)
                         }
                     }
                 }
             }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) {
-                if (!isUndoing) {
-                    hasInteracted = true
-                    commitAndDone()
-                }
+            .pointerInput(swipeCloseThresholdPx) {
+                var totalDownDrag = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { totalDownDrag = 0f },
+                    onDragEnd = { totalDownDrag = 0f },
+                    onDragCancel = { totalDownDrag = 0f },
+                    onVerticalDrag = { _, dragAmount ->
+                        if (dragAmount > 0f) {
+                            totalDownDrag += dragAmount
+                            if (totalDownDrag >= swipeCloseThresholdPx && !isUndoing) {
+                                dispatchEvent(TransactionSuccessEvent.DONE)
+                            }
+                        } else {
+                            totalDownDrag = (totalDownDrag + dragAmount).coerceAtLeast(0f)
+                        }
+                    }
+                )
             }
     ) {
         // Cahaya radial lembut berwarna aksen (tanpa blur / RenderEffect)
@@ -259,6 +344,28 @@ fun TransactionSuccessScreen(
                 .padding(horizontal = spacing.screenPadding, vertical = spacing.lg),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            if (autoCloseDurationMs != null && autoCloseDurationMs > 0L) {
+                val countdownFraction = autoCloseRemainingFraction(
+                    elapsedMs = elapsedAutoCloseMs,
+                    durationMs = autoCloseDurationMs
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(CircleShape)
+                        .background(Snow.copy(alpha = 0.14f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(countdownFraction)
+                            .height(3.dp)
+                            .clip(CircleShape)
+                            .background(accentColor)
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.weight(0.6f))
 
             // Logo pie merakit -> morph/crossfade ke tanda centang + percikan lembut
@@ -383,10 +490,6 @@ fun TransactionSuccessScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { /* Serap ketukan di area tombol */ }
                     .graphicsLayer {
                         val p = stageProgress(timelineMs.value, 950f, 400f)
                         alpha = p
@@ -395,8 +498,9 @@ fun TransactionSuccessScreen(
             ) {
                 Button(
                     onClick = {
-                        hasInteracted = true
-                        commitAndDone()
+                        if (!isUndoing) {
+                            dispatchEvent(TransactionSuccessEvent.DONE)
+                        }
                     },
                     enabled = !isUndoing,
                     modifier = Modifier
@@ -421,9 +525,12 @@ fun TransactionSuccessScreen(
                 ) {
                     OutlinedButton(
                         onClick = {
-                            hasInteracted = true
-                            latestOnCommit()
-                            onRecordAgain(payload.primaryType)
+                            if (!isUndoing && !closeDispatched) {
+                                closeDispatched = true
+                                dispatchEvent(TransactionSuccessEvent.DONE)
+                                latestOnCommit()
+                                onRecordAgain(payload.primaryType)
+                            }
                         },
                         enabled = !isUndoing,
                         modifier = Modifier
@@ -445,19 +552,20 @@ fun TransactionSuccessScreen(
                     }
 
                     val undoAvailable = isUndoAvailable(
-                        elapsedMs = timerElapsedMs,
+                        elapsedMs = elapsedUndoMs,
                         isUndoing = isUndoing,
                         hasUndone = hasUndone
                     )
-                    val remainingSec = undoRemainingSeconds(timerElapsedMs)
-                    val remainingFrac = undoRemainingFraction(timerElapsedMs)
+                    val remainingSec = undoRemainingSeconds(elapsedUndoMs)
+                    val remainingFrac = undoRemainingFraction(elapsedUndoMs)
 
                     OutlinedButton(
                         onClick = {
-                            if (undoAvailable) {
-                                hasInteracted = true
+                            if (undoAvailable && !closeDispatched) {
                                 isUndoing = true
                                 hasUndone = true
+                                closeDispatched = true
+                                dispatchEvent(TransactionSuccessEvent.CANCEL)
                                 onUndo()
                             }
                         },

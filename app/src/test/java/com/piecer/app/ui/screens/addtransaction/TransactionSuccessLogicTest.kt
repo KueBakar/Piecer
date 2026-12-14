@@ -1,7 +1,11 @@
 package com.piecer.app.ui.screens.addtransaction
 
 import com.piecer.app.data.local.entity.TransactionType
+import com.piecer.app.data.preferences.AppSettings
+import com.piecer.app.data.preferences.ConfirmationAutoCloseDuration
 import com.piecer.app.data.preferences.ConfirmationScreenMode
+import com.piecer.app.ui.navigation.PiecerRoutes
+import com.piecer.app.ui.navigation.PiecerTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -32,10 +36,181 @@ class TransactionSuccessLogicTest {
     }
 
     @Test
-    fun `auto close triggers at 2400ms only when untouched`() {
-        assertFalse(shouldAutoClose(elapsedMs = 2_399L, hasInteracted = false))
-        assertTrue(shouldAutoClose(elapsedMs = 2_400L, hasInteracted = false))
-        assertFalse(shouldAutoClose(elapsedMs = 5_000L, hasInteracted = true))
+    fun `auto close defaults to 30000ms and compact bar stays 1200ms`() {
+        assertEquals(30_000L, TransactionSuccessTiming.AUTO_CLOSE_DURATION_MS)
+        assertEquals(1_200L, TransactionSuccessTiming.COMPACT_BAR_DURATION_MS)
+        assertEquals(ConfirmationAutoCloseDuration.SECONDS_30, AppSettings().confirmationAutoCloseDuration)
+
+        assertFalse(shouldAutoClose(elapsedMs = 29_999L, hasInteracted = false))
+        assertTrue(shouldAutoClose(elapsedMs = 30_000L, hasInteracted = false))
+        assertFalse(shouldAutoClose(elapsedMs = 45_000L, hasInteracted = true))
+    }
+
+    @Test
+    fun `duration options map to expected millis and never disables auto close`() {
+        assertEquals(10_000L, resolveAutoCloseDurationMs(ConfirmationAutoCloseDuration.SECONDS_10))
+        assertEquals(30_000L, resolveAutoCloseDurationMs(ConfirmationAutoCloseDuration.SECONDS_30))
+        assertEquals(60_000L, resolveAutoCloseDurationMs(ConfirmationAutoCloseDuration.SECONDS_60))
+        assertEquals(null, resolveAutoCloseDurationMs(ConfirmationAutoCloseDuration.NEVER))
+
+        assertEquals(1f, autoCloseRemainingFraction(0L, 30_000L), 0.001f)
+        assertEquals(0.5f, autoCloseRemainingFraction(15_000L, 30_000L), 0.001f)
+        assertEquals(0f, autoCloseRemainingFraction(30_000L, 30_000L), 0.001f)
+        assertEquals(1f, autoCloseRemainingFraction(90_000L, null), 0.001f)
+
+        val neverState = advanceAutoCloseTimer(
+            state = TransactionSuccessState(phase = TransactionSuccessPhase.SHOWING),
+            deltaMs = 120_000L,
+            durationMs = null
+        )
+        assertEquals(TransactionSuccessPhase.SHOWING, neverState.phase)
+        assertTrue(neverState.isContentVisible)
+    }
+
+    @Test
+    fun `hold 3 seconds then release pauses timer without hiding content and resumes`() {
+        var state = TransactionSuccessState(
+            phase = TransactionSuccessPhase.SHOWING,
+            entranceStarted = true,
+            entranceCompleted = true
+        )
+        state = advanceAutoCloseTimer(state, deltaMs = 5_000L, durationMs = 30_000L)
+        assertEquals(5_000L, state.elapsedAutoCloseMs)
+
+        // Tahan jari 3 detik (3000ms)
+        state = reduceTransactionSuccessState(state, TransactionSuccessEvent.PRESS)
+        assertEquals(TransactionSuccessPhase.PAUSED, state.phase)
+        assertTrue(state.isContentVisible)
+        assertTrue(state.entranceCompleted)
+
+        state = advanceAutoCloseTimer(state, deltaMs = 3_000L, durationMs = 30_000L)
+        assertEquals(5_000L, state.elapsedAutoCloseMs) // Timer dijeda
+        state = reduceTransactionSuccessState(state, TransactionSuccessEvent.TIMEOUT)
+        assertEquals(TransactionSuccessPhase.PAUSED, state.phase) // Timeout diabaikan saat dijeda
+
+        // Lepas jari -> kembali Menampilkan, konten tetap terlihat, timer lanjut
+        state = reduceTransactionSuccessState(state, TransactionSuccessEvent.RELEASE)
+        assertEquals(TransactionSuccessPhase.SHOWING, state.phase)
+        assertTrue(state.isContentVisible)
+        assertTrue(state.entranceCompleted)
+
+        state = advanceAutoCloseTimer(state, deltaMs = 25_000L, durationMs = 30_000L)
+        assertEquals(TransactionSuccessPhase.CLOSING, state.phase)
+    }
+
+    @Test
+    fun `hold then drag out of area and tap outside buttons do not close or blank screen`() {
+        var state = TransactionSuccessState(phase = TransactionSuccessPhase.SHOWING, entranceCompleted = true)
+
+        // Ketuk di luar tombol tidak menutup
+        state = reduceTransactionSuccessState(state, TransactionSuccessEvent.TAP)
+        assertEquals(TransactionSuccessPhase.SHOWING, state.phase)
+        assertTrue(state.isContentVisible)
+
+        // Tahan lalu geser keluar area (berakhir dengan RELEASE / cancel pointer)
+        state = reduceTransactionSuccessState(state, TransactionSuccessEvent.PRESS)
+        assertEquals(TransactionSuccessPhase.PAUSED, state.phase)
+        assertTrue(state.isContentVisible)
+
+        state = reduceTransactionSuccessState(state, TransactionSuccessEvent.RELEASE)
+        assertEquals(TransactionSuccessPhase.SHOWING, state.phase)
+        assertTrue(state.isContentVisible)
+    }
+
+    @Test
+    fun `rapid double tap done is idempotent and transitions closing to closed`() {
+        var state = TransactionSuccessState(phase = TransactionSuccessPhase.SHOWING)
+
+        state = reduceTransactionSuccessState(state, TransactionSuccessEvent.DONE)
+        assertEquals(TransactionSuccessPhase.CLOSING, state.phase)
+        assertFalse(state.isContentVisible)
+
+        // Tekan ganda cepat saat Menutup tetap Menutup (tidak memicu ulang)
+        state = reduceTransactionSuccessState(state, TransactionSuccessEvent.DONE)
+        assertEquals(TransactionSuccessPhase.CLOSING, state.phase)
+
+        state = reduceTransactionSuccessState(state, TransactionSuccessEvent.CLOSE_COMPLETE)
+        assertEquals(TransactionSuccessPhase.CLOSED, state.phase)
+
+        // Event lanjutan setelah Tertutup diabaikan
+        state = reduceTransactionSuccessState(state, TransactionSuccessEvent.PRESS)
+        assertEquals(TransactionSuccessPhase.CLOSED, state.phase)
+    }
+
+    @Test
+    fun `screen rotation preserves entrance completion and elapsed countdown`() {
+        val beforeRotation = TransactionSuccessState(
+            phase = TransactionSuccessPhase.SHOWING,
+            entranceStarted = true,
+            entranceCompleted = true,
+            elapsedAutoCloseMs = 12_000L
+        )
+        // Simulasi state yang dipulihkan pasca putar layar
+        val afterRotation = beforeRotation.copy(isPressed = false)
+        assertTrue(afterRotation.entranceCompleted)
+        assertTrue(afterRotation.isContentVisible)
+        assertEquals(12_000L, afterRotation.elapsedAutoCloseMs)
+
+        val next = advanceAutoCloseTimer(afterRotation, deltaMs = 18_000L, durationMs = 30_000L)
+        assertEquals(TransactionSuccessPhase.CLOSING, next.phase)
+    }
+
+    @Test
+    fun `app background pauses countdown and foreground resumes without resetting`() {
+        var state = TransactionSuccessState(
+            phase = TransactionSuccessPhase.SHOWING,
+            entranceStarted = true,
+            entranceCompleted = true,
+            isPressed = true
+        )
+        state = advanceAutoCloseTimer(state, deltaMs = 4_000L, durationMs = 30_000L)
+
+        state = onTransactionSuccessBackground(state)
+        assertEquals(TransactionSuccessPhase.PAUSED, state.phase)
+        assertTrue(state.isBackgrounded)
+        assertFalse(state.isPressed)
+        assertTrue(state.isContentVisible)
+
+        // Waktu di latar tidak memajukan penghitung
+        state = advanceAutoCloseTimer(state, deltaMs = 20_000L, durationMs = 30_000L)
+        assertEquals(4_000L, state.elapsedAutoCloseMs)
+
+        state = onTransactionSuccessForeground(state)
+        assertEquals(TransactionSuccessPhase.SHOWING, state.phase)
+        assertFalse(state.isBackgrounded)
+        assertTrue(state.isContentVisible)
+        assertEquals(4_000L, state.elapsedAutoCloseMs)
+    }
+
+    @Test
+    fun `cancel event transitions showing or paused to closing`() {
+        val paused = TransactionSuccessState(phase = TransactionSuccessPhase.PAUSED)
+        val closing = reduceTransactionSuccessState(paused, TransactionSuccessEvent.CANCEL)
+        assertEquals(TransactionSuccessPhase.CLOSING, closing.phase)
+    }
+
+    @Test
+    fun `return navigation pops directly to origin route or home when none`() {
+        assertEquals(
+            SuccessCloseNavigation.PopBack,
+            resolveSuccessCloseNavigation(previousRoute = PiecerTab.More.route)
+        )
+        assertEquals(
+            SuccessCloseNavigation.PopBack,
+            resolveSuccessCloseNavigation(previousRoute = PiecerTab.Home.route)
+        )
+        assertEquals(
+            SuccessCloseNavigation.PopBack,
+            resolveSuccessCloseNavigation(previousRoute = PiecerRoutes.WALLETS)
+        )
+        assertEquals(
+            SuccessCloseNavigation.NavigateHome(PiecerRoutes.TRANSACTION_SUCCESS),
+            resolveSuccessCloseNavigation(previousRoute = null)
+        )
+        assertEquals(
+            SuccessCloseNavigation.NavigateHome(PiecerRoutes.TRANSACTION_SUCCESS),
+            resolveSuccessCloseNavigation(previousRoute = PiecerRoutes.TRANSACTION_SUCCESS)
+        )
     }
 
     @Test

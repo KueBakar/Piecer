@@ -1,9 +1,32 @@
 package com.piecer.app.ui.components
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ScrollEdgeFadeTest {
+
+    @Test
+    fun `bottom fade zone height equals bottom inset plus extra 32dp`() {
+        val floatMargin = 12f
+        val pillHeight = 64f
+        val navBarInset = 24f
+        val bottomInset = floatMargin + pillHeight + navBarInset
+        val extra = 32f
+
+        assertEquals(132f, computeBottomFadeZoneHeightPx(bottomInset, extra), 0.001f)
+        assertEquals(32f, computeBottomFadeZoneHeightPx(0f, extra), 0.001f)
+    }
+
+    @Test
+    fun `bottom fade alphas are strictly monotonic from 0 to 0_96`() {
+        val alphas = bottomFadeAlphas()
+        assertEquals(0f, alphas.first(), 0.001f)
+        assertEquals(0.96f, alphas.last(), 0.001f)
+        for (i in 1 until alphas.size) {
+            assertTrue(alphas[i] > alphas[i - 1])
+        }
+    }
 
     @Test
     fun `scroll top progress scales linearly from 0 to 48dp threshold`() {

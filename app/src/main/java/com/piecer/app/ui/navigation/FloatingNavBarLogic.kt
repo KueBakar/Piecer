@@ -2,28 +2,98 @@ package com.piecer.app.ui.navigation
 
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Logika murni navbar pil melayang: lebar tab, posisi indikator, batas karet,
- * tab terdekat, dan kapan haptic dipicu. Tidak menyentuh Compose sehingga mudah diuji.
+ * Tata letak kelompok navbar melayang (pil + celah + tombol tambah) yang berpusat
+ * horizontal dengan margin kiri dan kanan yang sama persis.
  */
-internal val DEFAULT_NAV_TAB_WEIGHTS = floatArrayOf(1f, 1.25f, 1.1f, 1f)
+internal data class NavGroupLayout(
+    val slotCount: Int,
+    val slotWidthPx: Float,
+    val pillHorizontalPaddingPx: Float,
+    val pillWidthPx: Float,
+    val gapPx: Float,
+    val fabSizePx: Float,
+    val groupWidthPx: Float,
+    val leftMarginPx: Float,
+    val rightMarginPx: Float
+)
 
-internal fun navTabWidths(
-    totalWidthPx: Float,
-    weights: FloatArray = DEFAULT_NAV_TAB_WEIGHTS
+/**
+ * Posisi dan ukuran indikator tab aktif di dalam koordinat pil.
+ */
+internal data class NavIndicatorBounds(
+    val leftPx: Float,
+    val topPx: Float,
+    val widthPx: Float,
+    val heightPx: Float,
+    val cornerRadiusPx: Float
+)
+
+internal fun computeNavGroupLayout(
+    containerWidthPx: Float,
+    leftInsetPx: Float = 0f,
+    rightInsetPx: Float = 0f,
+    slotCount: Int = 4,
+    preferredSlotWidthPx: Float,
+    pillHorizontalPaddingPx: Float,
+    gapPx: Float,
+    fabSizePx: Float,
+    minOuterMarginPx: Float = 0f
+): NavGroupLayout {
+    val safeSlots = slotCount.coerceAtLeast(1)
+    val safePadding = pillHorizontalPaddingPx.coerceAtLeast(0f)
+    val safeGap = gapPx.coerceAtLeast(0f)
+    val safeFab = fabSizePx.coerceAtLeast(0f)
+    val safePreferredSlot = preferredSlotWidthPx.coerceAtLeast(0f)
+    val symmetricInset = max(leftInsetPx.coerceAtLeast(0f), rightInsetPx.coerceAtLeast(0f))
+    val effectiveMinMargin = max(symmetricInset, minOuterMarginPx.coerceAtLeast(0f))
+
+    val preferredPillWidth = safeSlots * safePreferredSlot + safePadding * 2f
+    val preferredGroupWidth = preferredPillWidth + safeGap + safeFab
+
+    val slotWidth = if (containerWidthPx <= 0f) {
+        safePreferredSlot
+    } else {
+        val availableWidth = (containerWidthPx - effectiveMinMargin * 2f).coerceAtLeast(0f)
+        if (availableWidth >= preferredGroupWidth) {
+            safePreferredSlot
+        } else {
+            val maxPillWidth = (availableWidth - safeGap - safeFab).coerceAtLeast(0f)
+            ((maxPillWidth - safePadding * 2f) / safeSlots).coerceAtLeast(0f)
+        }
+    }
+
+    val pillWidth = safeSlots * slotWidth + safePadding * 2f
+    val groupWidth = pillWidth + safeGap + safeFab
+    val equalMargin = if (containerWidthPx <= 0f) {
+        0f
+    } else {
+        ((containerWidthPx - groupWidth) / 2f).coerceAtLeast(0f)
+    }
+
+    return NavGroupLayout(
+        slotCount = safeSlots,
+        slotWidthPx = slotWidth,
+        pillHorizontalPaddingPx = safePadding,
+        pillWidthPx = pillWidth,
+        gapPx = safeGap,
+        fabSizePx = safeFab,
+        groupWidthPx = groupWidth,
+        leftMarginPx = equalMargin,
+        rightMarginPx = equalMargin
+    )
+}
+
+internal fun navEqualSlotWidths(
+    slotCount: Int,
+    slotWidthPx: Float
 ): FloatArray {
-    if (weights.isEmpty()) return FloatArray(0)
-    if (totalWidthPx <= 0f) return FloatArray(weights.size)
-    var sum = 0f
-    for (weight in weights) {
-        if (weight > 0f) sum += weight
-    }
-    if (sum <= 0f) return FloatArray(weights.size)
-    return FloatArray(weights.size) { index ->
-        totalWidthPx * (weights[index].coerceAtLeast(0f) / sum)
-    }
+    if (slotCount <= 0) return FloatArray(0)
+    val safeWidth = slotWidthPx.coerceAtLeast(0f)
+    return FloatArray(slotCount) { safeWidth }
 }
 
 internal fun navTabCenters(widths: FloatArray, originX: Float = 0f): FloatArray {
@@ -37,16 +107,6 @@ internal fun navTabCenters(widths: FloatArray, originX: Float = 0f): FloatArray 
     return centers
 }
 
-internal fun navTabIndicatorWidths(
-    widths: FloatArray,
-    horizontalInsetPx: Float,
-    minWidthPx: Float = 0f
-): FloatArray {
-    return FloatArray(widths.size) { index ->
-        (widths[index] - horizontalInsetPx).coerceAtLeast(minWidthPx)
-    }
-}
-
 internal fun navTabCenterAt(centers: FloatArray, progress: Float): Float {
     if (centers.isEmpty()) return 0f
     if (centers.size == 1) return centers[0]
@@ -56,17 +116,23 @@ internal fun navTabCenterAt(centers: FloatArray, progress: Float): Float {
     return centers[lower] + (centers[lower + 1] - centers[lower]) * fraction
 }
 
-internal fun navTabIndicatorWidthAt(
-    indicatorWidths: FloatArray,
-    progress: Float
-): Float {
-    if (indicatorWidths.isEmpty()) return 0f
-    if (indicatorWidths.size == 1) return indicatorWidths[0]
-    val clamped = progress.coerceIn(0f, (indicatorWidths.size - 1).toFloat())
-    val lower = floor(clamped).toInt().coerceIn(0, indicatorWidths.size - 2)
-    val fraction = clamped - lower
-    return indicatorWidths[lower] +
-        (indicatorWidths[lower + 1] - indicatorWidths[lower]) * fraction
+internal fun navIndicatorBounds(
+    centerX: Float,
+    pillHeightPx: Float,
+    indicatorSizePx: Float,
+    stretch: Float = 1f
+): NavIndicatorBounds {
+    val safePillHeight = pillHeightPx.coerceAtLeast(1f)
+    val height = indicatorSizePx.coerceIn(1f, safePillHeight)
+    val safeStretch = stretch.coerceAtLeast(1f)
+    val width = (height * safeStretch).coerceAtLeast(height)
+    return NavIndicatorBounds(
+        leftPx = centerX - width / 2f,
+        topPx = (safePillHeight - height) / 2f,
+        widthPx = width,
+        heightPx = height,
+        cornerRadiusPx = height / 2f
+    )
 }
 
 internal fun navProgressFromCenterX(centerX: Float, centers: FloatArray): Float {

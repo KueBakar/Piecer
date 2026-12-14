@@ -1,7 +1,9 @@
 package com.piecer.app.ui.screens.addtransaction
 
 import com.piecer.app.data.local.entity.TransactionType
+import com.piecer.app.data.preferences.ConfirmationAutoCloseDuration
 import com.piecer.app.data.preferences.ConfirmationScreenMode
+import com.piecer.app.ui.navigation.PiecerRoutes
 import com.piecer.app.util.formatRupiah
 
 object TransactionSuccessTiming {
@@ -9,10 +11,187 @@ object TransactionSuccessTiming {
     const val COUNT_UP_START_MS = 350f
     const val COUNT_UP_DURATION_MS = 700f
     const val HAPTIC_TRIGGER_MS = 550f
-    const val AUTO_CLOSE_DURATION_MS = 2_400L
+    const val AUTO_CLOSE_DURATION_MS = 30_000L
     const val UNDO_DURATION_MS = 8_000L
     const val COMPACT_BAR_DURATION_MS = 1_200L
     const val MAX_BATCH_PREVIEW_ITEMS = 4
+}
+
+/**
+ * Status murni layar konfirmasi sukses:
+ * - Menampilkan (SHOWING): konten tampil, penghitung auto-tutup berjalan.
+ * - Dijeda (PAUSED): konten tetap tampil (alpha tidak pernah 0), penghitung auto-tutup dijeda.
+ * - Menutup (CLOSING): sedang memicu penutupan (animasi keluar / navigasi balik sekali).
+ * - Tertutup (CLOSED): status akhir, semua event lanjutan diabaikan.
+ */
+enum class TransactionSuccessPhase {
+    SHOWING,
+    PAUSED,
+    CLOSING,
+    CLOSED
+}
+
+enum class TransactionSuccessEvent {
+    PRESS,
+    RELEASE,
+    TAP,
+    TIMEOUT,
+    CANCEL,
+    DONE,
+    CLOSE_COMPLETE
+}
+
+data class TransactionSuccessState(
+    val phase: TransactionSuccessPhase = TransactionSuccessPhase.SHOWING,
+    val entranceStarted: Boolean = false,
+    val entranceCompleted: Boolean = false,
+    val isPressed: Boolean = false,
+    val isBackgrounded: Boolean = false,
+    val elapsedAutoCloseMs: Long = 0L
+) {
+    /** Konten tidak boleh beralpha 0 selama status bukan Menutup/Tertutup. */
+    val isContentVisible: Boolean
+        get() = phase == TransactionSuccessPhase.SHOWING || phase == TransactionSuccessPhase.PAUSED
+
+    val isTimerRunning: Boolean
+        get() = phase == TransactionSuccessPhase.SHOWING
+}
+
+fun reduceTransactionSuccessState(
+    state: TransactionSuccessState,
+    event: TransactionSuccessEvent
+): TransactionSuccessState {
+    if (state.phase == TransactionSuccessPhase.CLOSED) {
+        return state
+    }
+
+    return when (state.phase) {
+        TransactionSuccessPhase.SHOWING -> when (event) {
+            TransactionSuccessEvent.PRESS -> state.copy(
+                phase = TransactionSuccessPhase.PAUSED,
+                isPressed = true
+            )
+            TransactionSuccessEvent.RELEASE -> state.copy(isPressed = false)
+            TransactionSuccessEvent.TAP -> state // Ketuk di luar tombol TIDAK menutup layar
+            TransactionSuccessEvent.TIMEOUT,
+            TransactionSuccessEvent.CANCEL,
+            TransactionSuccessEvent.DONE -> state.copy(
+                phase = TransactionSuccessPhase.CLOSING,
+                isPressed = false
+            )
+            TransactionSuccessEvent.CLOSE_COMPLETE -> state
+        }
+
+        TransactionSuccessPhase.PAUSED -> when (event) {
+            TransactionSuccessEvent.PRESS -> state.copy(isPressed = true)
+            TransactionSuccessEvent.RELEASE -> {
+                val nextPhase = if (state.isBackgrounded) {
+                    TransactionSuccessPhase.PAUSED
+                } else {
+                    TransactionSuccessPhase.SHOWING
+                }
+                state.copy(
+                    phase = nextPhase,
+                    isPressed = false
+                )
+            }
+            TransactionSuccessEvent.TAP -> state // Tetap dijeda/terbuka
+            TransactionSuccessEvent.TIMEOUT -> state // Saat dijeda, waktu habis tidak menutup
+            TransactionSuccessEvent.CANCEL,
+            TransactionSuccessEvent.DONE -> state.copy(
+                phase = TransactionSuccessPhase.CLOSING,
+                isPressed = false
+            )
+            TransactionSuccessEvent.CLOSE_COMPLETE -> state
+        }
+
+        TransactionSuccessPhase.CLOSING -> when (event) {
+            TransactionSuccessEvent.CLOSE_COMPLETE -> state.copy(
+                phase = TransactionSuccessPhase.CLOSED,
+                isPressed = false
+            )
+            // Idempoten: tekan ganda cepat atau event lain saat Menutup diabaikan
+            TransactionSuccessEvent.PRESS,
+            TransactionSuccessEvent.RELEASE,
+            TransactionSuccessEvent.TAP,
+            TransactionSuccessEvent.TIMEOUT,
+            TransactionSuccessEvent.CANCEL,
+            TransactionSuccessEvent.DONE -> state
+        }
+
+        TransactionSuccessPhase.CLOSED -> state
+    }
+}
+
+fun onTransactionSuccessBackground(state: TransactionSuccessState): TransactionSuccessState {
+    if (state.phase == TransactionSuccessPhase.CLOSING || state.phase == TransactionSuccessPhase.CLOSED) {
+        return state.copy(isBackgrounded = true, isPressed = false)
+    }
+    return state.copy(
+        phase = TransactionSuccessPhase.PAUSED,
+        isBackgrounded = true,
+        isPressed = false
+    )
+}
+
+fun onTransactionSuccessForeground(state: TransactionSuccessState): TransactionSuccessState {
+    if (state.phase == TransactionSuccessPhase.CLOSING || state.phase == TransactionSuccessPhase.CLOSED) {
+        return state.copy(isBackgrounded = false)
+    }
+    val nextPhase = if (state.isPressed) {
+        TransactionSuccessPhase.PAUSED
+    } else {
+        TransactionSuccessPhase.SHOWING
+    }
+    return state.copy(
+        phase = nextPhase,
+        isBackgrounded = false
+    )
+}
+
+fun advanceAutoCloseTimer(
+    state: TransactionSuccessState,
+    deltaMs: Long,
+    durationMs: Long?
+): TransactionSuccessState {
+    if (state.phase != TransactionSuccessPhase.SHOWING || deltaMs <= 0L) {
+        return state
+    }
+    val nextElapsed = (state.elapsedAutoCloseMs + deltaMs).coerceAtLeast(0L)
+    val updated = state.copy(elapsedAutoCloseMs = nextElapsed)
+    return if (durationMs != null && nextElapsed >= durationMs) {
+        reduceTransactionSuccessState(updated, TransactionSuccessEvent.TIMEOUT)
+    } else {
+        updated
+    }
+}
+
+fun autoCloseRemainingFraction(
+    elapsedMs: Long,
+    durationMs: Long?
+): Float {
+    if (durationMs == null || durationMs <= 0L) return 1f
+    return (1f - (elapsedMs.toFloat() / durationMs.toFloat())).coerceIn(0f, 1f)
+}
+
+fun resolveAutoCloseDurationMs(duration: ConfirmationAutoCloseDuration): Long? = duration.durationMs
+
+sealed interface SuccessCloseNavigation {
+    data object PopBack : SuccessCloseNavigation
+    data class NavigateHome(val popUpToRoute: String) : SuccessCloseNavigation
+}
+
+fun resolveSuccessCloseNavigation(
+    previousRoute: String?,
+    currentRoute: String? = PiecerRoutes.TRANSACTION_SUCCESS
+): SuccessCloseNavigation {
+    return if (previousRoute != null && previousRoute != currentRoute) {
+        SuccessCloseNavigation.PopBack
+    } else {
+        SuccessCloseNavigation.NavigateHome(
+            popUpToRoute = currentRoute ?: PiecerRoutes.TRANSACTION_SUCCESS
+        )
+    }
 }
 
 enum class ConfirmationBehavior {
@@ -156,9 +335,9 @@ fun formatBalanceDelta(delta: Long): String {
 fun shouldAutoClose(
     elapsedMs: Long,
     hasInteracted: Boolean,
-    durationMs: Long = TransactionSuccessTiming.AUTO_CLOSE_DURATION_MS
+    durationMs: Long? = TransactionSuccessTiming.AUTO_CLOSE_DURATION_MS
 ): Boolean {
-    return !hasInteracted && elapsedMs >= durationMs
+    return !hasInteracted && durationMs != null && elapsedMs >= durationMs
 }
 
 fun undoRemainingSeconds(

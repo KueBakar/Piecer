@@ -243,6 +243,11 @@
     <string name="settings_confirmation_complete">Lengkap</string>
     <string name="settings_confirmation_compact">Ringkas</string>
     <string name="settings_confirmation_off">Mati</string>
+    <string name="settings_confirmation_duration_label">Durasi tutup otomatis</string>
+    <string name="settings_confirmation_duration_10s">10 detik</string>
+    <string name="settings_confirmation_duration_30s">30 detik</string>
+    <string name="settings_confirmation_duration_60s">60 detik</string>
+    <string name="settings_confirmation_duration_never">Tidak otomatis</string>
     <string name="settings_section_finance">Keuangan</string>
     <string name="settings_cycle_day_title">Mulai bulan keuangan di tanggal</string>
     <string name="settings_cycle_day_desc">Berlaku untuk Ringkasan, Anggaran, Statistik, dan Boleh Jajan</string>
@@ -347,6 +352,9 @@
     <string name="settings_section_debug">Diagnostik (Debug)</string>
     <string name="settings_crash_report_title">Laporan masalah</string>
     <string name="settings_crash_report_desc">Lihat crash terakhir dan jejak kejadian</string>
+    <string name="settings_reset_frame_log_title">Reset catatan frame</string>
+    <string name="settings_reset_frame_log_desc">Hapus catatan frame lambat (SLOW_FRAME) dari log</string>
+    <string name="settings_reset_frame_log_done">Catatan frame direset</string>
     <string name="settings_replay_splash_title">Putar ulang splash</string>
     <string name="settings_replay_splash_desc">Tampilkan animasi splash lagi tanpa restart aplikasi</string>
     <string name="settings_trigger_test_crash_title">Picu crash uji</string>

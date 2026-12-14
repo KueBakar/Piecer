@@ -10,14 +10,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +41,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,8 +79,10 @@ import com.piecer.app.ui.navigation.safeNavigate
 import com.piecer.app.ui.screens.addtransaction.AddTransactionScreen
 import com.piecer.app.ui.screens.addtransaction.AddTransactionViewModel
 import com.piecer.app.ui.screens.addtransaction.CompactConfirmationBar
+import com.piecer.app.ui.screens.addtransaction.SuccessCloseNavigation
 import com.piecer.app.ui.screens.addtransaction.TransactionSuccessPayload
 import com.piecer.app.ui.screens.addtransaction.TransactionSuccessScreen
+import com.piecer.app.ui.screens.addtransaction.resolveSuccessCloseNavigation
 import com.piecer.app.ui.screens.budgets.BudgetsScreen
 import com.piecer.app.ui.screens.budgets.BudgetsViewModel
 import com.piecer.app.ui.screens.categories.CategoriesScreen
@@ -123,6 +126,7 @@ import com.piecer.app.ui.theme.LocalReduceMotion
 import com.piecer.app.ui.theme.PiecerTheme
 import com.piecer.app.util.BreadcrumbLog
 import com.piecer.app.util.CrashReporter
+import com.piecer.app.util.NavigationFrameTracker
 import com.piecer.app.util.quickentry.ShareTextSanitizer
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
@@ -271,6 +275,12 @@ class MainActivity : FragmentActivity() {
                             CrashReporter.hasUnseenCrashReport(this@MainActivity)
                         }
                     }
+                }
+            }
+
+            LaunchedEffect(isAppReady, showSplash) {
+                if (isAppReady && !showSplash) {
+                    addTransactionViewModel.warmUp()
                 }
             }
 
@@ -583,22 +593,34 @@ fun PiecerApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val routeUnavailableMessage = stringResource(id = R.string.nav_route_unavailable)
+    val frameTracker = remember { NavigationFrameTracker() }
+    DisposableEffect(frameTracker) {
+        onDispose { frameTracker.stop() }
+    }
 
-    val safeNavigateRoute: (String, (NavOptionsBuilder.() -> Unit)?) -> Unit = { route, builder ->
-        navController.safeNavigate(
-            route = route,
-            onUnavailable = {
-                scope.launch {
-                    snackbarHostState.showSnackbar(routeUnavailableMessage)
-                }
-            },
-            builder = builder
-        )
+    val safeNavigateRoute: (String, (NavOptionsBuilder.() -> Unit)?) -> Unit = remember(
+        navController,
+        scope,
+        snackbarHostState,
+        routeUnavailableMessage
+    ) {
+        { route, builder ->
+            navController.safeNavigate(
+                route = route,
+                onUnavailable = {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(routeUnavailableMessage)
+                    }
+                },
+                builder = builder
+            )
+        }
     }
 
     LaunchedEffect(currentRoute) {
         if (currentRoute != null) {
             BreadcrumbLog.record("NAV", "route=$currentRoute", syncWrite = true)
+            frameTracker.onNavigate(currentRoute)
         }
     }
     LaunchedEffect(openCrashReportRequest) {
@@ -641,46 +663,62 @@ fun PiecerApp(
     val goalDeletedMessage = stringResource(id = R.string.goals_deleted_snackbar)
     val goalTopUpMessage = stringResource(id = R.string.goals_topup_snackbar)
 
-    val navigateToTab: (PiecerTab) -> Unit = { tab ->
-        safeNavigateRoute(tab.route) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
+    val navigateToTab: (PiecerTab) -> Unit = remember(navController, safeNavigateRoute) {
+        { tab ->
+            safeNavigateRoute(tab.route) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
             }
-            launchSingleTop = true
-            restoreState = true
         }
     }
 
-    val openAddTransaction: () -> Unit = {
-        addTransactionViewModel.startNew()
-        safeNavigateRoute(PiecerRoutes.ADD_TRANSACTION, null)
+    val openAddTransaction: () -> Unit = remember(addTransactionViewModel, safeNavigateRoute) {
+        {
+            addTransactionViewModel.startNew()
+            safeNavigateRoute(PiecerRoutes.ADD_TRANSACTION, null)
+        }
     }
 
-    val openEditTransaction: (Long) -> Unit = { id ->
-        addTransactionViewModel.startEdit(id)
-        safeNavigateRoute(PiecerRoutes.ADD_TRANSACTION, null)
+    val openEditTransaction: (Long) -> Unit = remember(addTransactionViewModel, safeNavigateRoute) {
+        { id ->
+            addTransactionViewModel.startEdit(id)
+            safeNavigateRoute(PiecerRoutes.ADD_TRANSACTION, null)
+        }
     }
 
     val reduceMotion = LocalReduceMotion.current
-    val tabOrder = remember { PiecerTab.entries.map { it.route } }
     val homeListState = rememberLazyListState()
     val transactionsListState = rememberLazyListState()
     val statisticsListState = rememberLazyListState()
     val moreGridState = rememberLazyGridState()
     val fadeThresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
 
-    val navigateToTabWithScroll: (PiecerTab) -> Unit = { tab ->
-        if (currentRoute == tab.route) {
-            scope.launch {
-                when (tab) {
-                    PiecerTab.Home -> if (reduceMotion) homeListState.scrollToItem(0) else homeListState.animateScrollToItem(0)
-                    PiecerTab.Transactions -> if (reduceMotion) transactionsListState.scrollToItem(0) else transactionsListState.animateScrollToItem(0)
-                    PiecerTab.Statistics -> if (reduceMotion) statisticsListState.scrollToItem(0) else statisticsListState.animateScrollToItem(0)
-                    PiecerTab.More -> if (reduceMotion) moreGridState.scrollToItem(0) else moreGridState.animateScrollToItem(0)
+    val navigateToTabWithScroll: (PiecerTab) -> Unit = remember(
+        currentRoute,
+        scope,
+        reduceMotion,
+        homeListState,
+        transactionsListState,
+        statisticsListState,
+        moreGridState,
+        navigateToTab
+    ) {
+        { tab ->
+            if (currentRoute == tab.route) {
+                scope.launch {
+                    when (tab) {
+                        PiecerTab.Home -> if (reduceMotion) homeListState.scrollToItem(0) else homeListState.animateScrollToItem(0)
+                        PiecerTab.Transactions -> if (reduceMotion) transactionsListState.scrollToItem(0) else transactionsListState.animateScrollToItem(0)
+                        PiecerTab.Statistics -> if (reduceMotion) statisticsListState.scrollToItem(0) else statisticsListState.animateScrollToItem(0)
+                        PiecerTab.More -> if (reduceMotion) moreGridState.scrollToItem(0) else moreGridState.animateScrollToItem(0)
+                    }
                 }
+            } else {
+                navigateToTab(tab)
             }
-        } else {
-            navigateToTab(tab)
         }
     }
 
@@ -748,46 +786,28 @@ fun PiecerApp(
                 if (reduceMotion) {
                     EnterTransition.None
                 } else {
-                    val fromIdx = tabOrder.indexOf(initialState.destination.route)
-                    val toIdx = tabOrder.indexOf(targetState.destination.route)
-                    val dir = if (fromIdx >= 0 && toIdx >= 0 && toIdx < fromIdx) -1 else 1
-                    fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing)) +
-                        slideInHorizontally(animationSpec = tween(180, easing = FastOutSlowInEasing)) { width ->
-                            dir * (width / 24)
-                        }
+                    fadeIn(animationSpec = tween(120, easing = FastOutSlowInEasing))
                 }
             },
             exitTransition = {
                 if (reduceMotion) {
                     ExitTransition.None
                 } else {
-                    val fromIdx = tabOrder.indexOf(initialState.destination.route)
-                    val toIdx = tabOrder.indexOf(targetState.destination.route)
-                    val dir = if (fromIdx >= 0 && toIdx >= 0 && toIdx < fromIdx) 1 else -1
-                    fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing)) +
-                        slideOutHorizontally(animationSpec = tween(180, easing = FastOutSlowInEasing)) { width ->
-                            dir * (width / 24)
-                        }
+                    fadeOut(animationSpec = tween(120, easing = FastOutSlowInEasing))
                 }
             },
             popEnterTransition = {
                 if (reduceMotion) {
                     EnterTransition.None
                 } else {
-                    fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing)) +
-                        slideInHorizontally(animationSpec = tween(180, easing = FastOutSlowInEasing)) { width ->
-                            -(width / 24)
-                        }
+                    fadeIn(animationSpec = tween(120, easing = FastOutSlowInEasing))
                 }
             },
             popExitTransition = {
                 if (reduceMotion) {
                     ExitTransition.None
                 } else {
-                    fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing)) +
-                        slideOutHorizontally(animationSpec = tween(180, easing = FastOutSlowInEasing)) { width ->
-                            width / 24
-                        }
+                    fadeOut(animationSpec = tween(120, easing = FastOutSlowInEasing))
                 }
             }
         ) {
@@ -953,6 +973,7 @@ fun PiecerApp(
                             }
                         }
                     },
+                    onResetFrameLog = { frameTracker.resetRecords() },
                     onReplaySplash = {
                         if (BuildConfig.CRASH_DIAGNOSTICS_ENABLED) {
                             onReplaySplash()
@@ -1004,7 +1025,29 @@ fun PiecerApp(
                     )
                 }
             }
-            composable(PiecerRoutes.ADD_TRANSACTION) {
+            composable(
+                route = PiecerRoutes.ADD_TRANSACTION,
+                enterTransition = {
+                    if (reduceMotion) {
+                        EnterTransition.None
+                    } else {
+                        fadeIn(animationSpec = tween(160, easing = FastOutSlowInEasing)) +
+                            scaleIn(
+                                initialScale = 0.97f,
+                                animationSpec = tween(160, easing = FastOutSlowInEasing)
+                            )
+                    }
+                },
+                exitTransition = {
+                    if (reduceMotion) ExitTransition.None else fadeOut(animationSpec = tween(120, easing = FastOutSlowInEasing))
+                },
+                popEnterTransition = {
+                    if (reduceMotion) EnterTransition.None else fadeIn(animationSpec = tween(120, easing = FastOutSlowInEasing))
+                },
+                popExitTransition = {
+                    if (reduceMotion) ExitTransition.None else fadeOut(animationSpec = tween(120, easing = FastOutSlowInEasing))
+                }
+            ) {
                 AddTransactionScreen(
                     viewModel = addTransactionViewModel,
                     onClose = { navController.popBackStack() },
@@ -1039,23 +1082,45 @@ fun PiecerApp(
             }
             composable(
                 route = PiecerRoutes.TRANSACTION_SUCCESS,
-                enterTransition = { fadeIn(animationSpec = tween(180)) },
-                exitTransition = { fadeOut(animationSpec = tween(180)) },
-                popEnterTransition = { fadeIn(animationSpec = tween(180)) },
-                popExitTransition = { fadeOut(animationSpec = tween(180)) }
-            ) {
-                val payload = pendingSuccessPayload
-                if (payload == null) {
-                    LaunchedEffect(Unit) {
-                        navController.popBackStack()
+                enterTransition = { if (reduceMotion) EnterTransition.None else fadeIn(animationSpec = tween(120)) },
+                exitTransition = { if (reduceMotion) ExitTransition.None else fadeOut(animationSpec = tween(120)) },
+                popEnterTransition = { if (reduceMotion) EnterTransition.None else fadeIn(animationSpec = tween(120)) },
+                popExitTransition = { if (reduceMotion) ExitTransition.None else fadeOut(animationSpec = tween(120)) }
+            ) { entry ->
+                val entryPayload = remember(entry.id) { pendingSuccessPayload }
+                val closeSuccessScreen: () -> Unit = {
+                    if (navController.currentDestination?.route == PiecerRoutes.TRANSACTION_SUCCESS) {
+                        val previousRoute = navController.previousBackStackEntry?.destination?.route
+                        when (resolveSuccessCloseNavigation(previousRoute, PiecerRoutes.TRANSACTION_SUCCESS)) {
+                            SuccessCloseNavigation.PopBack -> {
+                                if (!navController.popBackStack()) {
+                                    safeNavigateRoute(PiecerTab.Home.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            inclusive = false
+                                        }
+                                        launchSingleTop = true
+                                    }
+                                }
+                            }
+                            is SuccessCloseNavigation.NavigateHome -> {
+                                safeNavigateRoute(PiecerTab.Home.route) {
+                                    popUpTo(PiecerRoutes.TRANSACTION_SUCCESS) { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            }
+                        }
+                        addTransactionViewModel.clearPendingSuccessPayload()
+                    }
+                }
+                if (entryPayload == null) {
+                    LaunchedEffect(entry.id) {
+                        closeSuccessScreen()
                     }
                 } else {
                     TransactionSuccessScreen(
-                        payload = payload,
-                        onDone = {
-                            addTransactionViewModel.clearPendingSuccessPayload()
-                            navController.popBackStack()
-                        },
+                        payload = entryPayload,
+                        autoCloseDurationMs = settingsUiState.settings.confirmationAutoCloseDuration.durationMs,
+                        onDone = closeSuccessScreen,
                         onRecordAgain = { type ->
                             addTransactionViewModel.clearPendingSuccessPayload()
                             addTransactionViewModel.startNew(type)
@@ -1066,7 +1131,7 @@ fun PiecerApp(
                         },
                         onUndo = {
                             addTransactionViewModel.undoPendingConfirmation {
-                                navController.popBackStack()
+                                closeSuccessScreen()
                                 scope.launch {
                                     snackbarHostState.showSnackbar(undoneMessage)
                                 }
@@ -1097,12 +1162,16 @@ fun PiecerApp(
                     .padding(horizontal = spacing.screenPadding)
                     .padding(bottom = bottomNavContentPadding + spacing.sm)
             )
-            if (!isFullScreen) {
+            AnimatedVisibility(
+                visible = !isFullScreen,
+                enter = if (reduceMotion) EnterTransition.None else fadeIn(animationSpec = tween(120, easing = FastOutSlowInEasing)),
+                exit = if (reduceMotion) ExitTransition.None else fadeOut(animationSpec = tween(120, easing = FastOutSlowInEasing)),
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
                 PiecerBottomBar(
                     currentRoute = currentRoute,
                     onTabSelected = navigateToTabWithScroll,
-                    onAddClick = openAddTransaction,
-                    modifier = Modifier.align(Alignment.BottomCenter)
+                    onAddClick = openAddTransaction
                 )
             }
         }

@@ -32,6 +32,13 @@ enum class ConfirmationScreenMode {
     OFF
 }
 
+enum class ConfirmationAutoCloseDuration(val durationMs: Long?) {
+    SECONDS_10(10_000L),
+    SECONDS_30(30_000L),
+    SECONDS_60(60_000L),
+    NEVER(null)
+}
+
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val cycleStartDay: Int = 1,
@@ -65,6 +72,7 @@ data class AppSettings(
     val dismissedWrappedBannerKeys: Set<String> = emptySet(),
     val homeSelectedWalletId: Long? = null,
     val confirmationScreenMode: ConfirmationScreenMode = ConfirmationScreenMode.COMPLETE,
+    val confirmationAutoCloseDuration: ConfirmationAutoCloseDuration = ConfirmationAutoCloseDuration.SECONDS_30,
     val reminderSlots: List<ReminderTimeSlot> = listOf(ReminderTimeSlot(id = 0, hour = 20, minute = 0, enabled = true)),
     val reminderDaysOfWeek: Set<Int> = ReminderConfig.ALL_DAYS_OF_WEEK,
     val reminderRepeatEnabled: Boolean = false,
@@ -138,6 +146,7 @@ class SettingsRepository @Inject constructor(
         val DISMISSED_WRAPPED_BANNERS = stringSetPreferencesKey("dismissed_wrapped_banners")
         val HOME_SELECTED_WALLET_ID = longPreferencesKey("home_selected_wallet_id")
         val CONFIRMATION_SCREEN_MODE = stringPreferencesKey("confirmation_screen_mode")
+        val CONFIRMATION_AUTO_CLOSE_DURATION = stringPreferencesKey("confirmation_auto_close_duration")
         val REMINDER_SLOTS_JSON = stringPreferencesKey("reminder_slots_json")
         val REMINDER_DAYS_OF_WEEK = stringSetPreferencesKey("reminder_days_of_week")
         val REMINDER_REPEAT_ENABLED = booleanPreferencesKey("reminder_repeat_enabled")
@@ -161,6 +170,10 @@ class SettingsRepository @Inject constructor(
         val confirmationScreenMode = runCatching {
             ConfirmationScreenMode.valueOf(confirmStr)
         }.getOrDefault(ConfirmationScreenMode.COMPLETE)
+        val confirmDurationStr = prefs[Keys.CONFIRMATION_AUTO_CLOSE_DURATION] ?: ConfirmationAutoCloseDuration.SECONDS_30.name
+        val confirmationAutoCloseDuration = runCatching {
+            ConfirmationAutoCloseDuration.valueOf(confirmDurationStr)
+        }.getOrDefault(ConfirmationAutoCloseDuration.SECONDS_30)
         val legacyHour = (prefs[Keys.DAILY_REMINDER_HOUR] ?: 20).coerceIn(0, 23)
         val legacyMinute = (prefs[Keys.DAILY_REMINDER_MINUTE] ?: 0).coerceIn(0, 59)
         val legacyEnabled = prefs[Keys.DAILY_REMINDER_ENABLED] ?: false
@@ -217,6 +230,7 @@ class SettingsRepository @Inject constructor(
             dismissedWrappedBannerKeys = prefs[Keys.DISMISSED_WRAPPED_BANNERS] ?: emptySet(),
             homeSelectedWalletId = prefs[Keys.HOME_SELECTED_WALLET_ID],
             confirmationScreenMode = confirmationScreenMode,
+            confirmationAutoCloseDuration = confirmationAutoCloseDuration,
             reminderSlots = decodedSlots,
             reminderDaysOfWeek = daysOfWeek,
             reminderRepeatEnabled = prefs[Keys.REMINDER_REPEAT_ENABLED] ?: false,
@@ -242,6 +256,10 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setConfirmationScreenMode(mode: ConfirmationScreenMode) {
         context.settingsDataStore.edit { it[Keys.CONFIRMATION_SCREEN_MODE] = mode.name }
+    }
+
+    suspend fun setConfirmationAutoCloseDuration(duration: ConfirmationAutoCloseDuration) {
+        context.settingsDataStore.edit { it[Keys.CONFIRMATION_AUTO_CLOSE_DURATION] = duration.name }
     }
 
     suspend fun setCycleStartDay(day: Int) {

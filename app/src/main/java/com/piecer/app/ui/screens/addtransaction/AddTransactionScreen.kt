@@ -53,6 +53,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -123,18 +124,26 @@ fun AddTransactionScreen(
     var showQuickEntryCategoryDialog by remember { mutableStateOf(false) }
     var showQuickEntryWalletDialog by remember { mutableStateOf(false) }
     var voiceAvailability by remember { mutableStateOf(VoiceAvailabilityState()) }
+    var isContentReady by remember { mutableStateOf(false) }
     var highlightResult by remember {
         mutableStateOf(QuickEntryHighlightResult(sourceText = "", spans = emptyList()))
     }
     val piecerColors = PiecerTheme.colors
 
+    LaunchedEffect(Unit) {
+        delay(150L)
+        isContentReady = true
+    }
+
     LaunchedEffect(
+        isContentReady,
         uiState.quickEntryText,
         uiState.type,
         uiState.wallets,
         uiState.expenseCategories,
         uiState.incomeCategories
     ) {
+        if (!isContentReady) return@LaunchedEffect
         val currentText = uiState.quickEntryText
         if (currentText.isEmpty()) {
             highlightResult = QuickEntryHighlightResult(sourceText = "", spans = emptyList())
@@ -217,9 +226,11 @@ fun AddTransactionScreen(
         }
     }
 
-    LaunchedEffect(uiState.editingId, uiState.voiceEntryEnabled) {
-        if (uiState.editingId == null && uiState.voiceEntryEnabled) {
-            val available = VoiceRecognitionHelper.isSpeechRecognitionAvailable(context, voicePrompt)
+    LaunchedEffect(isContentReady, uiState.editingId, uiState.voiceEntryEnabled) {
+        if (isContentReady && uiState.editingId == null && uiState.voiceEntryEnabled) {
+            val available = withContext(Dispatchers.IO) {
+                VoiceRecognitionHelper.isSpeechRecognitionAvailable(context, voicePrompt)
+            }
             val resolution = VoiceAvailabilityHandler.evaluateAvailability(voiceAvailability, available)
             voiceAvailability = resolution.state
             if (resolution.showUnavailableMessageNow) {
@@ -228,18 +239,20 @@ fun AddTransactionScreen(
         }
     }
 
-    LaunchedEffect(focusQuickEntry) {
-        if (focusQuickEntry && uiState.editingId == null) {
+    LaunchedEffect(focusQuickEntry, isContentReady) {
+        if (focusQuickEntry && isContentReady && uiState.editingId == null) {
             quickEntryFocusRequester.requestFocus()
             onQuickEntryFocusHandled()
         }
     }
 
-    LaunchedEffect(launchVoiceEntry, uiState.editingId, uiState.voiceEntryEnabled) {
-        if (launchVoiceEntry && uiState.editingId == null) {
+    LaunchedEffect(launchVoiceEntry, isContentReady, uiState.editingId, uiState.voiceEntryEnabled) {
+        if (launchVoiceEntry && isContentReady && uiState.editingId == null) {
             onVoiceEntryHandled()
             if (uiState.voiceEntryEnabled) {
-                val available = VoiceRecognitionHelper.isSpeechRecognitionAvailable(context, voicePrompt)
+                val available = withContext(Dispatchers.IO) {
+                    VoiceRecognitionHelper.isSpeechRecognitionAvailable(context, voicePrompt)
+                }
                 val resolution = VoiceAvailabilityHandler.evaluateAvailability(voiceAvailability, available)
                 voiceAvailability = resolution.state
                 if (resolution.state.shouldShowMicButton) {
@@ -316,7 +329,7 @@ fun AddTransactionScreen(
                         .verticalScroll(formScrollState)
                         .padding(horizontal = spacing.screenPadding)
                 ) {
-                if (uiState.editingId == null) {
+                if (isContentReady && uiState.editingId == null) {
                     OutlinedTextField(
                         value = uiState.quickEntryText,
                         onValueChange = viewModel::onQuickEntryChange,
@@ -589,6 +602,7 @@ fun AddTransactionScreen(
 
                 Spacer(modifier = Modifier.height(spacing.sm))
 
+                if (isContentReady) {
                 if (uiState.type != TransactionType.TRANSFER) {
                     SectionLabel(text = stringResource(id = R.string.tx_label_category))
                     Spacer(modifier = Modifier.height(spacing.xs))
@@ -754,7 +768,8 @@ fun AddTransactionScreen(
                                     color = PiecerTheme.colors.mutedText
                                 )
                                 uiState.pieceSplitPreview.forEach { item ->
-                                    Row(
+                                    key(item.pieceId) {
+                                        Row(
                                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(quickEntryFocusRequester),
@@ -770,6 +785,7 @@ fun AddTransactionScreen(
                                             style = MaterialTheme.typography.bodySmall,
                                             color = PiecerTheme.colors.mint
                                         )
+                                        }
                                     }
                                 }
                             }
@@ -816,6 +832,7 @@ fun AddTransactionScreen(
                 }
 
                 Spacer(modifier = Modifier.height(spacing.md))
+                }
                 }
             }
 

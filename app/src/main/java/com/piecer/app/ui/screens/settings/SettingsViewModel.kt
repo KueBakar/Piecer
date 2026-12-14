@@ -8,6 +8,7 @@ import com.piecer.app.data.backup.BackupJsonCodec
 import com.piecer.app.data.backup.BackupRepository
 import com.piecer.app.data.backup.PiecerBackup
 import com.piecer.app.data.preferences.AppSettings
+import com.piecer.app.data.preferences.ConfirmationAutoCloseDuration
 import com.piecer.app.data.preferences.ConfirmationScreenMode
 import com.piecer.app.data.preferences.SettingsRepository
 import com.piecer.app.data.preferences.ThemeMode
@@ -88,6 +89,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setConfirmationScreenMode(mode: ConfirmationScreenMode) {
         viewModelScope.launch { settingsRepository.setConfirmationScreenMode(mode) }
+    }
+
+    fun setConfirmationAutoCloseDuration(duration: ConfirmationAutoCloseDuration) {
+        viewModelScope.launch { settingsRepository.setConfirmationAutoCloseDuration(duration) }
     }
 
     fun setCycleStartDay(day: Int) {

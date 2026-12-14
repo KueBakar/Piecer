@@ -211,4 +211,14 @@ object BrandDictionary {
             .sortedByDescending { it.key.length }
             .map { (k, v) -> Triple(k, Regex("""\b${Regex.escape(k)}\b"""), v) }
     }
+
+    /**
+     * Memicu inisialisasi kamus dan pola regex lebih awal di background thread.
+     */
+    fun warmUp() {
+        entries.size
+        multiWordBrandPatterns.size
+        walletMappedSingleBrands.size
+        walletMappedMultiBrandPatterns.size
+    }
 }

@@ -9,6 +9,8 @@ import androidx.biometric.BiometricManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -67,6 +69,7 @@ import com.piecer.app.R
 import com.piecer.app.util.update.UpdatePhase
 import java.text.DateFormat
 import java.util.Date
+import com.piecer.app.data.preferences.ConfirmationAutoCloseDuration
 import com.piecer.app.data.preferences.ConfirmationScreenMode
 import com.piecer.app.data.preferences.ThemeMode
 import com.piecer.app.ui.components.PiecerCard
@@ -76,9 +79,10 @@ import com.piecer.app.ui.theme.PiecerTheme
 import com.piecer.app.util.DateUtils
 import com.piecer.app.util.FinancialCycleHelper
 import com.piecer.app.util.PinHasher
+import kotlinx.coroutines.launch
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
@@ -89,6 +93,7 @@ fun SettingsScreen(
     onOpenReminderStatus: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
     onOpenCrashReport: () -> Unit = {},
+    onResetFrameLog: () -> Unit = {},
     onReplaySplash: () -> Unit = {},
     onPreviewWrappedSample: () -> Unit = {}
 ) {
@@ -100,6 +105,8 @@ fun SettingsScreen(
     val colorScheme = MaterialTheme.colorScheme
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+    val resetFrameLogDoneMsg = stringResource(id = R.string.settings_reset_frame_log_done)
 
     var showCycleDayDialog by remember { mutableStateOf(false) }
     var showTimePickerDialog by remember { mutableStateOf(false) }
@@ -295,6 +302,39 @@ fun SettingsScreen(
                                 selected = settings.confirmationScreenMode == ConfirmationScreenMode.OFF,
                                 onClick = { viewModel.setConfirmationScreenMode(ConfirmationScreenMode.OFF) }
                             )
+                        }
+                        if (settings.confirmationScreenMode == ConfirmationScreenMode.COMPLETE) {
+                            Spacer(modifier = Modifier.height(spacing.xs))
+                            Text(
+                                text = stringResource(id = R.string.settings_confirmation_duration_label),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.onCardLight
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                                verticalArrangement = Arrangement.spacedBy(spacing.xs)
+                            ) {
+                                PiecerChip(
+                                    label = stringResource(id = R.string.settings_confirmation_duration_10s),
+                                    selected = settings.confirmationAutoCloseDuration == ConfirmationAutoCloseDuration.SECONDS_10,
+                                    onClick = { viewModel.setConfirmationAutoCloseDuration(ConfirmationAutoCloseDuration.SECONDS_10) }
+                                )
+                                PiecerChip(
+                                    label = stringResource(id = R.string.settings_confirmation_duration_30s),
+                                    selected = settings.confirmationAutoCloseDuration == ConfirmationAutoCloseDuration.SECONDS_30,
+                                    onClick = { viewModel.setConfirmationAutoCloseDuration(ConfirmationAutoCloseDuration.SECONDS_30) }
+                                )
+                                PiecerChip(
+                                    label = stringResource(id = R.string.settings_confirmation_duration_60s),
+                                    selected = settings.confirmationAutoCloseDuration == ConfirmationAutoCloseDuration.SECONDS_60,
+                                    onClick = { viewModel.setConfirmationAutoCloseDuration(ConfirmationAutoCloseDuration.SECONDS_60) }
+                                )
+                                PiecerChip(
+                                    label = stringResource(id = R.string.settings_confirmation_duration_never),
+                                    selected = settings.confirmationAutoCloseDuration == ConfirmationAutoCloseDuration.NEVER,
+                                    onClick = { viewModel.setConfirmationAutoCloseDuration(ConfirmationAutoCloseDuration.NEVER) }
+                                )
+                            }
                         }
                     }
                 }
@@ -623,6 +663,17 @@ fun SettingsScreen(
                                 title = stringResource(id = R.string.settings_crash_report_title),
                                 subtitle = stringResource(id = R.string.settings_crash_report_desc),
                                 onClick = onOpenCrashReport
+                            )
+                            HorizontalDivider(color = colorScheme.outlineVariant)
+                            SettingsActionRow(
+                                title = stringResource(id = R.string.settings_reset_frame_log_title),
+                                subtitle = stringResource(id = R.string.settings_reset_frame_log_desc),
+                                onClick = {
+                                    onResetFrameLog()
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar(resetFrameLogDoneMsg)
+                                    }
+                                }
                             )
                             HorizontalDivider(color = colorScheme.outlineVariant)
                             SettingsActionRow(

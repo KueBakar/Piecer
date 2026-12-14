@@ -34,6 +34,17 @@ internal interface ScrollEdgeState {
     fun bottomProgress(fadeThresholdPx: Float): Float
 }
 
+internal const val BOTTOM_FADE_MAX_ALPHA = 0.96f
+
+internal fun computeBottomFadeZoneHeightPx(
+    bottomInsetPx: Float,
+    fadeExtraPx: Float
+): Float {
+    return bottomInsetPx.coerceAtLeast(0f) + fadeExtraPx.coerceAtLeast(0f)
+}
+
+internal fun bottomFadeAlphas(): FloatArray = floatArrayOf(0f, 0.24f, 0.70f, BOTTOM_FADE_MAX_ALPHA)
+
 internal fun computeScrollTopProgress(scrollOffsetPx: Int, fadeThresholdPx: Float): Float {
     if (fadeThresholdPx <= 0f) return if (scrollOffsetPx > 0) 1f else 0f
     return (scrollOffsetPx / fadeThresholdPx).coerceIn(0f, 1f)
@@ -168,7 +179,7 @@ private class LazyGridEdgeAdapter(
 
 /**
  * Membungkus area konten yang bergulir ([ScrollState]) dan menggambar gradien fade
- * di tepi atas (28dp) dan bawah (36dp) setelah konten lewat [drawWithContent].
+ * di tepi atas (28dp) dan zona bawah (`bottomInset + 32dp`) setelah konten lewat [drawWithContent].
  */
 @Composable
 fun ScrollEdgeFade(
@@ -176,7 +187,7 @@ fun ScrollEdgeFade(
     modifier: Modifier = Modifier,
     edgeColor: Color = MaterialTheme.colorScheme.background,
     topFadeHeight: Dp = 28.dp,
-    bottomFadeHeight: Dp = 36.dp,
+    bottomFadeHeight: Dp = 32.dp,
     bottomInset: Dp = 0.dp,
     fadeThreshold: Dp = 48.dp,
     content: @Composable BoxScope.() -> Unit
@@ -196,7 +207,7 @@ fun ScrollEdgeFade(
 
 /**
  * Membungkus area konten yang bergulir ([LazyListState]) dan menggambar gradien fade
- * di tepi atas (28dp) dan bawah (36dp) setelah konten lewat [drawWithContent].
+ * di tepi atas (28dp) dan zona bawah (`bottomInset + 32dp`) setelah konten lewat [drawWithContent].
  */
 @Composable
 fun ScrollEdgeFade(
@@ -204,7 +215,7 @@ fun ScrollEdgeFade(
     modifier: Modifier = Modifier,
     edgeColor: Color = MaterialTheme.colorScheme.background,
     topFadeHeight: Dp = 28.dp,
-    bottomFadeHeight: Dp = 36.dp,
+    bottomFadeHeight: Dp = 32.dp,
     bottomInset: Dp = 0.dp,
     fadeThreshold: Dp = 48.dp,
     content: @Composable BoxScope.() -> Unit
@@ -224,7 +235,7 @@ fun ScrollEdgeFade(
 
 /**
  * Membungkus area konten yang bergulir ([LazyGridState]) dan menggambar gradien fade
- * di tepi atas (28dp) dan bawah (36dp) setelah konten lewat [drawWithContent].
+ * di tepi atas (28dp) dan zona bawah (`bottomInset + 32dp`) setelah konten lewat [drawWithContent].
  */
 @Composable
 fun ScrollEdgeFade(
@@ -232,7 +243,7 @@ fun ScrollEdgeFade(
     modifier: Modifier = Modifier,
     edgeColor: Color = MaterialTheme.colorScheme.background,
     topFadeHeight: Dp = 28.dp,
-    bottomFadeHeight: Dp = 36.dp,
+    bottomFadeHeight: Dp = 32.dp,
     bottomInset: Dp = 0.dp,
     fadeThreshold: Dp = 48.dp,
     content: @Composable BoxScope.() -> Unit
@@ -256,15 +267,16 @@ private fun ScrollEdgeFadeImpl(
     modifier: Modifier = Modifier,
     edgeColor: Color = MaterialTheme.colorScheme.background,
     topFadeHeight: Dp = 28.dp,
-    bottomFadeHeight: Dp = 36.dp,
+    bottomFadeHeight: Dp = 32.dp,
     bottomInset: Dp = 0.dp,
     fadeThreshold: Dp = 48.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
     val density = LocalDensity.current
     val topFadePx = with(density) { topFadeHeight.toPx() }
-    val bottomFadePx = with(density) { bottomFadeHeight.toPx() }
+    val bottomFadeExtraPx = with(density) { bottomFadeHeight.toPx() }
     val bottomInsetPx = with(density) { bottomInset.toPx() }
+    val bottomZonePx = computeBottomFadeZoneHeightPx(bottomInsetPx, bottomFadeExtraPx)
     val fadeThresholdPx = with(density) { fadeThreshold.toPx() }
 
     val topBrush = remember(edgeColor, topFadePx) {
@@ -279,12 +291,16 @@ private fun ScrollEdgeFadeImpl(
         }
     }
 
-    val bottomBrush = remember(edgeColor, bottomFadePx) {
-        if (bottomFadePx > 0f) {
+    val bottomBrush = remember(edgeColor, bottomZonePx) {
+        if (bottomZonePx > 0f) {
+            val alphas = bottomFadeAlphas()
             Brush.verticalGradient(
-                colors = listOf(edgeColor.copy(alpha = 0f), edgeColor),
+                0f to edgeColor.copy(alpha = alphas[0]),
+                0.35f to edgeColor.copy(alpha = alphas[1]),
+                0.70f to edgeColor.copy(alpha = alphas[2]),
+                1f to edgeColor.copy(alpha = alphas[3]),
                 startY = 0f,
-                endY = bottomFadePx
+                endY = bottomZonePx
             )
         } else {
             null
@@ -308,9 +324,8 @@ private fun ScrollEdgeFadeImpl(
             if (bottomBrush != null) {
                 val bottomAlpha = edgeState.bottomProgress(fadeThresholdPx)
                 if (bottomAlpha > 0.001f) {
-                    val fadeH = bottomFadePx.coerceAtMost(size.height)
-                    val fadeTop = (size.height - fadeH - bottomInsetPx)
-                        .coerceIn(0f, (size.height - fadeH).coerceAtLeast(0f))
+                    val fadeH = bottomZonePx.coerceAtMost(size.height)
+                    val fadeTop = (size.height - fadeH).coerceAtLeast(0f)
                     translate(left = 0f, top = fadeTop) {
                         drawRect(
                             brush = bottomBrush,

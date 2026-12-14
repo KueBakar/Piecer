@@ -2,43 +2,48 @@ package com.piecer.app.ui.navigation
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,48 +58,47 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.piecer.app.R
 import com.piecer.app.ui.theme.Charcoal
+import com.piecer.app.ui.theme.Ink
 import com.piecer.app.ui.theme.LocalDarkTheme
 import com.piecer.app.ui.theme.LocalReduceMotion
 import com.piecer.app.ui.theme.Mist
 import com.piecer.app.ui.theme.PiecerTheme
+import com.piecer.app.ui.theme.White
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.floor
 
 /** Padding bawah yang wajib ditambahkan layar bergulir agar konten tidak tertutup pil. */
 val LocalBottomNavContentPadding = staticCompositionLocalOf { 0.dp }
 
-private const val FRAME_BUDGET_THRESHOLD_MS = 22f
-private const val FRAME_SAMPLE_WINDOW_NANOS = 400_000_000L
 private const val RUBBER_BAND_RESISTANCE = 0.35f
-private const val LIQUID_MAX_STRETCH = 0.12f
+private const val NAV_TRANSITION_MS = 120
+private const val FAB_ROTATION_DEG = 45f
 
+private val DarkPillBorder = Color(0xFF3A3A3C)
+private val DarkIndicatorFill = Color(0xFF3A3A3C)
+private val DarkIndicatorBorder = Color(0xFF52525B)
+private val DarkInactiveIcon = Color(0xFFB4B4BB)
+private val LightInactiveIcon = Color(0xFF52525B)
+
+@Stable
 private class NavDragState {
     var active by mutableStateOf(false)
     var progress by mutableFloatStateOf(0f)
     var centerX by mutableFloatStateOf(0f)
-    var motionPx by mutableFloatStateOf(0f)
-
-    fun resetMotion() {
-        motionPx = 0f
-    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -106,67 +110,26 @@ fun PiecerBottomBar(
     modifier: Modifier = Modifier
 ) {
     val spacing = PiecerTheme.spacing
-    val colorScheme = MaterialTheme.colorScheme
     val reduceMotion = LocalReduceMotion.current
     val isDarkTheme = LocalDarkTheme.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-
-    var isLightMode by remember { mutableStateOf(false) }
-
-    LaunchedEffect(reduceMotion) {
-        if (reduceMotion) {
-            isLightMode = false
-            return@LaunchedEffect
-        }
-        var firstFrameNanos = 0L
-        var lastFrameNanos = 0L
-        var frameCount = 0
-        while (lastFrameNanos - firstFrameNanos < FRAME_SAMPLE_WINDOW_NANOS) {
-            withFrameNanos { frameNanos ->
-                if (firstFrameNanos == 0L) firstFrameNanos = frameNanos
-                lastFrameNanos = frameNanos
-                frameCount++
-            }
-        }
-        if (frameCount > 1) {
-            val averageFrameMs =
-                (lastFrameNanos - firstFrameNanos) / (frameCount - 1) / 1_000_000f
-            if (averageFrameMs > FRAME_BUDGET_THRESHOLD_MS) {
-                isLightMode = true
-            }
-        }
-    }
+    val layoutDirection = LocalLayoutDirection.current
 
     val tabs = PiecerTab.entries
     val selectedIndex = tabs.indexOfFirst { it.route == currentRoute }.let { if (it >= 0) it else 0 }
     val position = remember { Animatable(selectedIndex.toFloat()) }
     val dragState = remember { NavDragState() }
-    val tabWeights = remember { DEFAULT_NAV_TAB_WEIGHTS.copyOf() }
 
-    LaunchedEffect(dragState.active) {
-        if (!dragState.active) return@LaunchedEffect
-        while (dragState.active) {
-            withFrameNanos { }
-            dragState.motionPx *= 0.82f
-        }
-    }
-
-    LaunchedEffect(selectedIndex, reduceMotion, isLightMode) {
+    LaunchedEffect(selectedIndex, reduceMotion) {
         val target = selectedIndex.toFloat()
-        when {
-            reduceMotion -> position.snapTo(target)
-            isLightMode -> position.animateTo(
+        if (reduceMotion) {
+            position.snapTo(target)
+        } else {
+            position.animateTo(
                 targetValue = target,
-                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
-            )
-            else -> position.animateTo(
-                targetValue = target,
-                animationSpec = spring(
-                    dampingRatio = 0.72f,
-                    stiffness = Spring.StiffnessMediumLow
-                )
+                animationSpec = tween(durationMillis = NAV_TRANSITION_MS, easing = FastOutSlowInEasing)
             )
         }
     }
@@ -178,112 +141,136 @@ fun PiecerBottomBar(
     }
 
     val imeVisible = WindowInsets.isImeVisible
-    val hiddenOffsetPx = with(density) {
-        (spacing.navPillHeight + spacing.navPillFloatMargin).toPx()
-    }
-    val appearOffset by animateFloatAsState(
-        targetValue = if (hasAppeared && !imeVisible) 0f else hiddenOffsetPx,
-        animationSpec = when {
-            reduceMotion -> snap()
-            isLightMode -> tween(durationMillis = 180, easing = FastOutSlowInEasing)
-            else -> spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
+    val appearAlphaState = animateFloatAsState(
+        targetValue = if (hasAppeared && !imeVisible) 1f else 0f,
+        animationSpec = if (reduceMotion) {
+            snap()
+        } else {
+            tween(durationMillis = NAV_TRANSITION_MS, easing = FastOutSlowInEasing)
         },
-        label = "navPillAppear"
+        label = "navPillAlpha"
     )
 
-    var pillWidthPx by remember { mutableFloatStateOf(0f) }
-    val tabWidths = remember(pillWidthPx, tabWeights) {
-        navTabWidths(pillWidthPx, tabWeights)
-    }
-    val tabCenters = remember(tabWidths) { navTabCenters(tabWidths) }
-    val indicatorInsetPx = with(density) { spacing.navIndicatorInset.toPx() }
-    val indicatorMinWidthPx = with(density) { 36.dp.toPx() }
-    val indicatorWidths = remember(tabWidths, indicatorInsetPx, indicatorMinWidthPx) {
-        navTabIndicatorWidths(tabWidths, indicatorInsetPx, indicatorMinWidthPx)
-    }
-    val indicatorVerticalInsetPx = with(density) { spacing.navIndicatorInset.toPx() }
-    val indicatorColor = if (isDarkTheme) Charcoal else Mist
+    val horizontalInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+    val leftInsetPx = horizontalInsets.getLeft(density, layoutDirection).toFloat()
+    val rightInsetPx = horizontalInsets.getRight(density, layoutDirection).toFloat()
 
-    Box(
+    val pillBackgroundColor = if (isDarkTheme) Charcoal else White
+    val pillBorderColor = if (isDarkTheme) DarkPillBorder else Mist
+    val indicatorColor = if (isDarkTheme) DarkIndicatorFill else Mist
+    val indicatorBorderColor = if (isDarkTheme) DarkIndicatorBorder else Color.Transparent
+    val indicatorBorderPx = with(density) { 1.dp.toPx() }
+    val indicatorSizePx = with(density) { spacing.navIndicatorSize.toPx() }
+
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = spacing.navPillHorizontalMargin)
             .navigationBarsPadding()
             .padding(bottom = spacing.navPillFloatMargin)
-            .graphicsLayer { translationY = appearOffset }
+            .graphicsLayer { alpha = appearAlphaState.value },
+        contentAlignment = Alignment.Center
     ) {
+        val containerWidthPx = with(density) { maxWidth.toPx() }
+        val preferredSlotWidthPx = with(density) { spacing.navPillSlotWidth.toPx() }
+        val pillHorizontalPaddingPx = with(density) { spacing.navPillHorizontalPadding.toPx() }
+        val gapPx = with(density) { spacing.navFabGap.toPx() }
+        val fabSizePx = with(density) { spacing.navFabSize.toPx() }
+        val minOuterMarginPx = with(density) { spacing.xs.toPx() }
+
+        val groupLayout = remember(
+            containerWidthPx,
+            leftInsetPx,
+            rightInsetPx,
+            tabs.size,
+            preferredSlotWidthPx,
+            pillHorizontalPaddingPx,
+            gapPx,
+            fabSizePx,
+            minOuterMarginPx
+        ) {
+            computeNavGroupLayout(
+                containerWidthPx = containerWidthPx,
+                leftInsetPx = leftInsetPx,
+                rightInsetPx = rightInsetPx,
+                slotCount = tabs.size,
+                preferredSlotWidthPx = preferredSlotWidthPx,
+                pillHorizontalPaddingPx = pillHorizontalPaddingPx,
+                gapPx = gapPx,
+                fabSizePx = fabSizePx,
+                minOuterMarginPx = minOuterMarginPx
+            )
+        }
+
+        val tabWidths = remember(tabs.size, groupLayout.slotWidthPx) {
+            navEqualSlotWidths(tabs.size, groupLayout.slotWidthPx)
+        }
+        val tabCenters = remember(tabWidths, pillHorizontalPaddingPx) {
+            navTabCenters(tabWidths, originX = pillHorizontalPaddingPx)
+        }
+
+        val pillWidthDp = with(density) { groupLayout.pillWidthPx.toDp() }
+        val slotWidthDp = with(density) { groupLayout.slotWidthPx.toDp() }
+        val leftMarginDp = with(density) { groupLayout.leftMarginPx.toDp() }
+        val rightMarginDp = with(density) { groupLayout.rightMarginPx.toDp() }
+
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.padding(start = leftMarginDp, end = rightMarginDp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .weight(1f)
+                    .width(pillWidthDp)
                     .height(spacing.navPillHeight)
-                    .onSizeChanged { pillWidthPx = it.width.toFloat() }
             ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     shape = CircleShape,
-                    color = colorScheme.surface.copy(alpha = 0.96f),
-                    border = BorderStroke(spacing.borderWidth, colorScheme.outlineVariant),
-                    shadowElevation = 6.dp
+                    color = pillBackgroundColor,
+                    border = BorderStroke(1.dp, pillBorderColor),
+                    shadowElevation = 0.dp
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .drawBehind {
-                                if (pillWidthPx <= 0f || indicatorWidths.isEmpty()) {
-                                    return@drawBehind
-                                }
-                                val visualProgress = if (dragState.active) {
-                                    dragState.progress
-                                } else {
-                                    position.value
-                                }
-                                val clamped = visualProgress.coerceIn(
-                                    0f,
-                                    (indicatorWidths.size - 1).toFloat()
-                                )
-                                val lower = floor(clamped).toInt()
-                                    .coerceIn(0, (indicatorWidths.size - 2).coerceAtLeast(0))
-                                val upper = (lower + 1).coerceAtMost(indicatorWidths.size - 1)
-                                val fraction = clamped - lower
-                                val baseWidth = indicatorWidths[lower] +
-                                    (indicatorWidths[upper] - indicatorWidths[lower]) * fraction
-                                val stretch = if (
-                                    dragState.active && !isLightMode && !reduceMotion
-                                ) {
-                                    navMotionStretch(dragState.motionPx, LIQUID_MAX_STRETCH)
-                                } else {
-                                    1f
-                                }
-                                val capsuleWidth = baseWidth * stretch
-                                val capsuleHeight =
-                                    (size.height - indicatorVerticalInsetPx * 2f)
-                                        .coerceAtLeast(1f)
+                                if (tabCenters.isEmpty()) return@drawBehind
                                 val centerX = if (dragState.active) {
                                     dragState.centerX
                                 } else {
-                                    navTabCenterAt(tabCenters, visualProgress)
+                                    navTabCenterAt(tabCenters, position.value)
                                 }
-                                val radius = capsuleHeight / 2f
+                                val bounds = navIndicatorBounds(
+                                    centerX = centerX,
+                                    pillHeightPx = size.height,
+                                    indicatorSizePx = indicatorSizePx,
+                                    stretch = 1f
+                                )
                                 drawRoundRect(
                                     color = indicatorColor,
-                                    topLeft = Offset(
-                                        x = centerX - capsuleWidth / 2f,
-                                        y = (size.height - capsuleHeight) / 2f
-                                    ),
-                                    size = Size(capsuleWidth, capsuleHeight),
-                                    cornerRadius = CornerRadius(radius, radius)
+                                    topLeft = Offset(bounds.leftPx, bounds.topPx),
+                                    size = Size(bounds.widthPx, bounds.heightPx),
+                                    cornerRadius = CornerRadius(
+                                        bounds.cornerRadiusPx,
+                                        bounds.cornerRadiusPx
+                                    )
                                 )
+                                if (isDarkTheme) {
+                                    drawRoundRect(
+                                        color = indicatorBorderColor,
+                                        topLeft = Offset(bounds.leftPx, bounds.topPx),
+                                        size = Size(bounds.widthPx, bounds.heightPx),
+                                        cornerRadius = CornerRadius(
+                                            bounds.cornerRadiusPx,
+                                            bounds.cornerRadiusPx
+                                        ),
+                                        style = Stroke(width = indicatorBorderPx)
+                                    )
+                                }
                             }
                             .pointerInput(
                                 tabCenters,
-                                tabWidths,
                                 selectedIndex,
-                                reduceMotion,
-                                isLightMode
+                                reduceMotion
                             ) {
                                 var dragTotalPx = 0f
                                 var lastHapticIndex = selectedIndex
@@ -297,24 +284,17 @@ fun PiecerBottomBar(
                                     scope.launch {
                                         position.snapTo(visualProgress)
                                         dragState.active = false
-                                        dragState.resetMotion()
                                         if (navigate && nearestIndex != selectedIndex) {
                                             onTabSelected(tabs[nearestIndex])
                                         }
-                                        when {
-                                            reduceMotion -> position.snapTo(target)
-                                            isLightMode -> position.animateTo(
+                                        if (reduceMotion) {
+                                            position.snapTo(target)
+                                        } else {
+                                            position.animateTo(
                                                 targetValue = target,
                                                 animationSpec = tween(
-                                                    durationMillis = 180,
+                                                    durationMillis = NAV_TRANSITION_MS,
                                                     easing = FastOutSlowInEasing
-                                                )
-                                            )
-                                            else -> position.animateTo(
-                                                targetValue = target,
-                                                animationSpec = spring(
-                                                    dampingRatio = 0.72f,
-                                                    stiffness = Spring.StiffnessMediumLow
                                                 )
                                             )
                                         }
@@ -323,7 +303,7 @@ fun PiecerBottomBar(
 
                                 detectHorizontalDragGestures(
                                     onDragStart = {
-                                        if (tabCenters.isNotEmpty() && pillWidthPx > 0f) {
+                                        if (tabCenters.isNotEmpty()) {
                                             dragTotalPx = 0f
                                             lastHapticIndex = selectedIndex
                                             dragState.active = true
@@ -333,7 +313,6 @@ fun PiecerBottomBar(
                                                     0,
                                                     tabCenters.lastIndex
                                                 )]
-                                            dragState.resetMotion()
                                         }
                                     },
                                     onHorizontalDrag = { _, dragAmount ->
@@ -358,8 +337,6 @@ fun PiecerBottomBar(
                                         )
                                         dragState.centerX = visualCenter
                                         dragState.progress = progress
-                                        dragState.motionPx =
-                                            dragState.motionPx * 0.6f + dragAmount * 0.4f
 
                                         val hoveredIndex = nearestNavTab(progress, tabs.size)
                                         if (shouldTriggerNavHaptic(
@@ -393,30 +370,35 @@ fun PiecerBottomBar(
                             }
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = spacing.navPillHorizontalPadding),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             tabs.forEachIndexed { index, tab ->
-                                NavTabItem(
-                                    tab = tab,
-                                    index = index,
-                                    selected = index == selectedIndex,
-                                    reduceMotion = reduceMotion,
-                                    isLightMode = isLightMode,
-                                    dragState = dragState,
-                                    tabCount = tabs.size,
-                                    onClick = {
-                                        if (index != selectedIndex) {
-                                            haptic.performHapticFeedback(
-                                                HapticFeedbackType.TextHandleMove
-                                            )
+                                key(tab.route) {
+                                    val isSelected = index == selectedIndex
+                                    val onTabClick = remember(index, isSelected, onTabSelected, haptic) {
+                                        {
+                                            if (!isSelected) {
+                                                haptic.performHapticFeedback(
+                                                    HapticFeedbackType.TextHandleMove
+                                                )
+                                            }
+                                            onTabSelected(tab)
                                         }
-                                        onTabSelected(tab)
-                                    },
-                                    modifier = Modifier
-                                        .weight(tabWeights[index])
-                                        .fillMaxHeight()
-                                )
+                                    }
+                                    NavTabItem(
+                                        tab = tab,
+                                        selected = isSelected,
+                                        isDarkTheme = isDarkTheme,
+                                        reduceMotion = reduceMotion,
+                                        onClick = onTabClick,
+                                        modifier = Modifier
+                                            .width(slotWidthDp)
+                                            .fillMaxHeight()
+                                    )
+                                }
                             }
                         }
                     }
@@ -426,255 +408,147 @@ fun PiecerBottomBar(
             Spacer(modifier = Modifier.width(spacing.navFabGap))
 
             NavAddButton(
+                isDarkTheme = isDarkTheme,
                 reduceMotion = reduceMotion,
-                isLightMode = isLightMode,
                 onClick = onAddClick
             )
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NavTabItem(
     tab: PiecerTab,
-    index: Int,
     selected: Boolean,
+    isDarkTheme: Boolean,
     reduceMotion: Boolean,
-    isLightMode: Boolean,
-    dragState: NavDragState,
-    tabCount: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val spacing = PiecerTheme.spacing
-    val colorScheme = MaterialTheme.colorScheme
     val label = stringResource(id = tab.labelRes)
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
-    val pressScale by animateFloatAsState(
+    val pressScaleState = animateFloatAsState(
         targetValue = if (isPressed && !reduceMotion) 0.94f else 1f,
-        animationSpec = when {
-            reduceMotion -> snap()
-            isLightMode -> tween(durationMillis = 180, easing = FastOutSlowInEasing)
-            else -> spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium)
+        animationSpec = if (reduceMotion) {
+            snap()
+        } else {
+            tween(durationMillis = NAV_TRANSITION_MS, easing = FastOutSlowInEasing)
         },
         label = "navTabPress"
     )
 
-    val selection = remember { Animatable(if (selected) 1f else 0f) }
-    val pop = remember { Animatable(if (selected) 1f else 0.9f) }
+    val activeIconColor = if (isDarkTheme) White else Ink
+    val inactiveIconColor = if (isDarkTheme) DarkInactiveIcon else LightInactiveIcon
+    val iconTint = if (selected) activeIconColor else inactiveIconColor
+    val tooltipState = rememberTooltipState()
 
-    LaunchedEffect(selected, reduceMotion, isLightMode) {
-        val selectionTarget = if (selected) 1f else 0f
-        when {
-            reduceMotion -> selection.snapTo(selectionTarget)
-            isLightMode -> selection.animateTo(
-                selectionTarget,
-                tween(durationMillis = 180, easing = FastOutSlowInEasing)
-            )
-            else -> selection.animateTo(
-                selectionTarget,
-                spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
-            )
-        }
-
-        if (selected) {
-            when {
-                reduceMotion -> pop.snapTo(1f)
-                isLightMode -> pop.animateTo(
-                    1f,
-                    tween(durationMillis = 180, easing = FastOutSlowInEasing)
-                )
-                else -> {
-                    pop.snapTo(0.85f)
-                    pop.animateTo(
-                        targetValue = 1f,
-                        animationSpec = keyframes {
-                            durationMillis = 320
-                            0.85f at 0
-                            1.12f at 100
-                            1f at 320
-                        }
-                    )
-                }
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = {
+            PlainTooltip {
+                Text(text = label)
             }
-        } else {
-            when {
-                reduceMotion -> pop.snapTo(0.9f)
-                isLightMode -> pop.animateTo(
-                    0.9f,
-                    tween(durationMillis = 180, easing = FastOutSlowInEasing)
-                )
-                else -> pop.animateTo(
-                    0.9f,
-                    spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
-                )
-            }
-        }
-    }
-
-    val iconContentColor = if (selected) colorScheme.onSurface else colorScheme.onSurfaceVariant
-    val labelShiftPx = with(LocalDensity.current) { spacing.xs.toPx() }
-    val inactiveAlpha = 0.55f
-
-    Column(
+        },
+        state = tooltipState,
         modifier = modifier
-            .selectable(
-                selected = selected,
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Tab,
-                onClick = onClick
-            )
-            .semantics { contentDescription = label }
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .padding(vertical = spacing.xs),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
     ) {
-        Icon(
-            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-            contentDescription = null,
-            tint = iconContentColor,
+        Box(
             modifier = Modifier
-                .size(spacing.iconLg)
+                .fillMaxSize()
+                .selectable(
+                    selected = selected,
+                    interactionSource = interactionSource,
+                    indication = null,
+                    role = Role.Tab,
+                    onClick = onClick
+                )
+                .semantics { contentDescription = label }
                 .graphicsLayer {
-                    val proximity = if (dragState.active && tabCount > 1) {
-                        (1f - abs(dragState.progress - index)).coerceIn(0f, 1f)
-                    } else {
-                        0f
-                    }
-                    val dragBoost = 1f + 0.05f * proximity
-                    val scale = pop.value * dragBoost
-                    scaleX = scale
-                    scaleY = scale
-                    alpha = (inactiveAlpha +
-                        (1f - inactiveAlpha) * selection.value.coerceIn(0f, 1f))
-                        .coerceIn(0f, 1f)
-                }
-        )
-        Spacer(modifier = Modifier.height(spacing.xxs))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = iconContentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .clearAndSetSemantics { }
-                .graphicsLayer {
-                    val visible = selection.value.coerceIn(0f, 1f)
-                    alpha = visible
-                    translationY = (1f - visible) * labelShiftPx
-                }
-        )
+                    val s = pressScaleState.value
+                    scaleX = s
+                    scaleY = s
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(spacing.iconLg)
+            )
+        }
     }
 }
 
 @Composable
 private fun NavAddButton(
+    isDarkTheme: Boolean,
     reduceMotion: Boolean,
-    isLightMode: Boolean,
     onClick: () -> Unit
 ) {
     val spacing = PiecerTheme.spacing
-    val colorScheme = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
-    val pressScale by animateFloatAsState(
-        targetValue = if (isPressed && !reduceMotion) 0.94f else 1f,
-        animationSpec = when {
-            reduceMotion -> snap()
-            isLightMode -> tween(durationMillis = 180, easing = FastOutSlowInEasing)
-            else -> spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium)
-        },
-        label = "navAddPress"
-    )
-
-    val density = LocalDensity.current
     val iconRotation = remember { Animatable(0f) }
-    val ringProgress = remember { Animatable(1f) }
-    val ringStroke = remember(density) {
-        Stroke(width = with(density) { 1.5.dp.toPx() })
-    }
-    val ringColor = colorScheme.primary
-    var pressStarted by remember { mutableStateOf(false) }
+    val containerColor = if (isDarkTheme) White else Ink
+    val contentColor = if (isDarkTheme) Ink else White
+    val borderColor = if (isDarkTheme) DarkPillBorder else Mist
 
-    LaunchedEffect(isPressed) {
-        if (isPressed) {
-            pressStarted = true
-            if (!reduceMotion) {
-                iconRotation.animateTo(
-                    targetValue = iconRotation.value + 90f,
-                    animationSpec = if (isLightMode) {
-                        tween(durationMillis = 180, easing = FastOutSlowInEasing)
-                    } else {
-                        spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium)
-                    }
-                )
-            }
-        } else if (pressStarted) {
-            pressStarted = false
-            if (!reduceMotion && !isLightMode) {
-                ringProgress.snapTo(0f)
-                ringProgress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
-                )
-            }
+    LaunchedEffect(isPressed, reduceMotion) {
+        val target = if (isPressed) FAB_ROTATION_DEG else 0f
+        if (reduceMotion) {
+            iconRotation.snapTo(target)
+        } else {
+            iconRotation.animateTo(
+                targetValue = target,
+                animationSpec = tween(durationMillis = NAV_TRANSITION_MS, easing = FastOutSlowInEasing)
+            )
         }
     }
 
-    Box(
-        modifier = Modifier
-            .size(spacing.navFabSize)
-            .drawBehind {
-                val progress = ringProgress.value
-                if (progress in 0.001f..0.999f) {
-                    drawCircle(
-                        color = ringColor,
-                        radius = (size.minDimension / 2f) * (1f + 0.55f * progress),
-                        alpha = (1f - progress) * 0.45f,
-                        style = ringStroke
+    val handleClick = remember(onClick, reduceMotion, haptic, scope, iconRotation) {
+        {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            if (!reduceMotion) {
+                scope.launch {
+                    iconRotation.animateTo(
+                        targetValue = FAB_ROTATION_DEG,
+                        animationSpec = tween(durationMillis = NAV_TRANSITION_MS, easing = FastOutSlowInEasing)
                     )
                 }
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
-            },
-            modifier = Modifier
-                .size(spacing.navFabSize)
-                .graphicsLayer {
-                    scaleX = pressScale
-                    scaleY = pressScale
-                },
-            shape = CircleShape,
-            color = colorScheme.primary,
-            contentColor = colorScheme.onPrimary,
-            interactionSource = interactionSource
-        ) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = stringResource(id = R.string.nav_add),
-                    modifier = Modifier
-                        .size(spacing.iconLg)
-                        .graphicsLayer { rotationZ = iconRotation.value }
-                )
             }
+            onClick()
+        }
+    }
+
+    Surface(
+        onClick = handleClick,
+        modifier = Modifier.size(spacing.navFabSize),
+        shape = CircleShape,
+        color = containerColor,
+        contentColor = contentColor,
+        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = 0.dp,
+        interactionSource = interactionSource
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = stringResource(id = R.string.nav_add),
+                modifier = Modifier
+                    .size(spacing.iconLg)
+                    .graphicsLayer { rotationZ = iconRotation.value }
+            )
         }
     }
 }

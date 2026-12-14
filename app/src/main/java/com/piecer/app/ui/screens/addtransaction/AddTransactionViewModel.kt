@@ -1,5 +1,6 @@
 package com.piecer.app.ui.screens.addtransaction
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.piecer.app.data.local.entity.CategoryEntity
@@ -24,6 +25,7 @@ import com.piecer.app.util.PieceAllocationResult
 import com.piecer.app.util.PieceCalculator
 import com.piecer.app.util.RecurringCalculator
 import com.piecer.app.util.TransactionValidationError
+import com.piecer.app.util.quickentry.BrandDictionary
 import com.piecer.app.util.quickentry.CategoryCandidate
 import com.piecer.app.util.quickentry.DebtIntent
 import com.piecer.app.util.quickentry.ParsedEntry
@@ -41,6 +43,8 @@ import com.piecer.app.util.quickentry.VoiceTranscriptSelector
 import com.piecer.app.util.quickentry.WalletCandidate
 import com.piecer.app.util.validateTransactionInput
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -49,6 +53,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -57,6 +62,7 @@ import java.time.Instant
 import java.time.ZoneId
 import javax.inject.Inject
 
+@Immutable
 data class QuickEntryPreviewItem(
     val id: Long,
     val amount: Long,
@@ -73,6 +79,7 @@ data class QuickEntryPreviewItem(
     val rawLine: String = ""
 )
 
+@Immutable
 data class AddTransactionUiState(
     val editingId: Long? = null,
     val editingCreatedAt: Long? = null,
@@ -174,6 +181,9 @@ class AddTransactionViewModel @Inject constructor(
     private val _pendingSuccessPayload = MutableStateFlow<TransactionSuccessPayload?>(null)
     val pendingSuccessPayload: StateFlow<TransactionSuccessPayload?> = _pendingSuccessPayload.asStateFlow()
     private var activeCoordinator: UndoCommitCoordinator? = null
+    private var quickEntryParseJob: Job? = null
+    @Volatile
+    private var warmedUp = false
 
     fun commitPendingConfirmation() {
         val coordinator = activeCoordinator ?: return
@@ -235,11 +245,22 @@ class AddTransactionViewModel @Inject constructor(
     }
 
     init {
-        viewModelScope.launch {
-            quickEntryLearningManager.ensureInitialized()
-        }
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             settingsRepository.settingsFlow.collect { latestSettings = it }
+        }
+    }
+
+    /**
+     * Menyiapkan kamus Ketik cepat dan indeks pembelajaran lebih awal saat app idle setelah splash.
+     */
+    fun warmUp() {
+        if (warmedUp) return
+        warmedUp = true
+        viewModelScope.launch(Dispatchers.Default) {
+            BrandDictionary.warmUp()
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            quickEntryLearningManager.ensureInitialized()
         }
     }
 
@@ -328,11 +349,12 @@ class AddTransactionViewModel @Inject constructor(
             makeRecurring = currentDraft.makeRecurring,
             recurringInterval = currentDraft.recurringInterval
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000L),
-        initialValue = AddTransactionUiState()
-    )
+    }.flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = AddTransactionUiState()
+        )
 
     fun startNew(initialType: TransactionType = TransactionType.EXPENSE) {
         draft.value = FormDraft(
@@ -364,7 +386,7 @@ class AddTransactionViewModel @Inject constructor(
     }
 
     fun onQuickEntryChange(text: String) {
-        val state = uiState.value
+        quickEntryParseJob?.cancel()
         if (text.isBlank()) {
             draft.update {
                 it.copy(
@@ -389,26 +411,40 @@ class AddTransactionViewModel @Inject constructor(
             }
             return
         }
+        draft.update { it.copy(quickEntryText = text) }
+        val state = uiState.value
         val context = buildQuickEntryContext(state)
-        if (QuickEntryBatchSplitter.shouldTreatAsBatch(text)) {
-            val batch = QuickEntryBatchSplitter.parseBatch(text, context, QuickEntryBatchSplitter.MAX_BATCH_ENTRIES)
-            val previewItems = buildBatchPreviewItems(batch.items, state.wallets.firstOrNull()?.id)
-            draft.update {
-                it.copy(
-                    quickEntryText = text,
-                    quickEntryActive = true,
-                    quickEntrySuggestions = emptyList(),
-                    quickEntryBatchTruncatedCount = batch.truncatedCount,
-                    quickEntryDebtIntent = null,
-                    showQuickEntryPreview = previewItems.isNotEmpty(),
-                    previewEntries = previewItems,
-                    previewValidationError = false
-                )
+        val fallbackWalletId = state.wallets.firstOrNull()?.id
+        quickEntryParseJob = viewModelScope.launch {
+            if (QuickEntryBatchSplitter.shouldTreatAsBatch(text)) {
+                val (batch, previewItems) = withContext(Dispatchers.Default) {
+                    val parsedBatch = QuickEntryBatchSplitter.parseBatch(
+                        text,
+                        context,
+                        QuickEntryBatchSplitter.MAX_BATCH_ENTRIES
+                    )
+                    parsedBatch to buildBatchPreviewItems(parsedBatch.items, fallbackWalletId)
+                }
+                draft.update {
+                    it.copy(
+                        quickEntryText = text,
+                        quickEntryActive = true,
+                        quickEntrySuggestions = emptyList(),
+                        quickEntryBatchTruncatedCount = batch.truncatedCount,
+                        quickEntryDebtIntent = null,
+                        showQuickEntryPreview = previewItems.isNotEmpty(),
+                        previewEntries = previewItems,
+                        previewValidationError = false
+                    )
+                }
+                return@launch
             }
-            return
+            val parseResult = withContext(Dispatchers.Default) {
+                BrandDictionary.warmUp()
+                QuickEntryPipeline.parse(input = text, context = context)
+            }
+            applyQuickEntryParseResult(text, parseResult, openPreviewIfNeeded = false)
         }
-        val parseResult = QuickEntryPipeline.parse(input = text, context = context)
-        applyQuickEntryParseResult(text, parseResult, openPreviewIfNeeded = false)
     }
 
     fun onVoiceCandidates(candidates: List<String>, onNoResult: () -> Unit) {
