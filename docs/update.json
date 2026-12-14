@@ -1,9 +1,9 @@
 ﻿{
-    "versionCode":  10505,
-    "versionName":  "1.5.5",
-    "apkUrl":  "https://github.com/KueBakar/Piecer/releases/download/v1.5.5/PIECER-v1.5.5.apk",
-    "sha256":  "6e4612384941c684a6117c13687466c8d9886ba34a08642a2b7c3507cbd91e2d",
-    "sizeBytes":  3717104,
+    "versionCode":  10600,
+    "versionName":  "1.6.0",
+    "apkUrl":  "https://github.com/KueBakar/Piecer/releases/download/v1.6.0/PIECER-v1.6.0.apk",
+    "sha256":  "0e0e2065aeff0bd0c789220a68f05853b49b06205c9dbffc7635c61f30be78ee",
+    "sizeBytes":  3894648,
     "minSdk":  26,
-    "releaseNotes":  "### Perbaikan\n- Donut Chart: Pembaruan celah kosong, persentase largest remainder 100%, palet tema, info detail di tengah saat diketuk, dan animasi 600ms.\n- Tanggal \u0026 Tren: Perbaikan siklus bulanan, label sumbu X anti-tabrakan, penamaan bahasa Indonesia, hari masa depan kosong, serta ketuk batang untuk detail nominal.\n- Ikon Adaptif: Logo diperkecil ke 78% agar masuk zona aman 66dp pada ikon foreground, round, dan monochrome.\n\n### Memperbagus\n- ScrollEdgeFade: Penambahan efek gradien pinggir gulir dan divider header dinamis, integrasi ke berbagai layar.\n- Wrapped Rekap: Penambahan fitur kepribadian finansial, rekap tahunan, kebijakan banner, kartu story interaktif, render \u0026 berbagi gambar."
+    "releaseNotes":  "### Penambahan dan Memperbagus\n- Navigasi baru berbentuk pil melayang yang bisa ditarik kiri dan kanan\n- Kartu saldo menjadi tumpukan kartu dompet, ketuk untuk berpindah\n- Layar sukses setelah mencatat, lengkap dengan tombol Batalkan\n- Pengingat mencatat bisa berulang beberapa kali sehari sampai kamu mencatat\n- Ketik cepat lebih pintar: kamus merek, sorotan kata, saran, banyak baris, dan Bagikan ke PIECER\n\n### Perbaikan\n- Perbaikan kelancaran navigasi dan tepi memudar saat menggulir"
 }
