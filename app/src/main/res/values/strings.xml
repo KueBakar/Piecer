@@ -781,6 +781,12 @@
     <string name="voice_info_cancel">Batal</string>
     <string name="voice_unavailable_message">Layanan pengenal suara tidak tersedia di perangkat ini.</string>
     <string name="voice_no_result_message">Suara tidak dikenali. Coba ucapkan lagi.</string>
+    <string name="voice_listening_title">Mendengarkan…</string>
+    <string name="voice_listening_hint">Ucapkan transaksi sekarang, misalnya: kopi dua puluh ribu</string>
+    <string name="voice_listening_stop">Selesai</string>
+    <string name="voice_listening_cancel">Batal</string>
+    <string name="voice_permission_rationale">Izin mikrofon dibutuhkan untuk mencatat transaksi dengan suara.</string>
+    <string name="voice_network_error">Pengenalan suara membutuhkan koneksi internet atau paket bahasa offline.</string>
 
     <string name="quick_entry_preview_title">Konfirmasi transaksi</string>
     <string name="quick_entry_preview_subtitle">Periksa dan edit sebelum disimpan (%1$d entri)</string>

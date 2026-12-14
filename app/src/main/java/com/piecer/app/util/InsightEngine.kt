@@ -17,7 +17,15 @@ enum class InsightType {
     TOP_SPEND_DAY,
     END_CYCLE_PREDICTION,
     BUDGET_ALERT,
-    STREAK
+    STREAK,
+    TOP_CATEGORY,
+    SAVINGS_RATE,
+    WEEKEND_VS_WEEKDAY,
+    NO_SPEND_DAYS,
+    BIGGEST_TRANSACTION,
+    SPENDING_PACE,
+    SMALL_TRANSACTIONS_IMPACT,
+    ACTIVE_TIME_OF_DAY
 }
 
 data class HomeInsight(
@@ -83,6 +91,46 @@ object InsightEngine {
                 currentPeriod = currentPeriod,
                 today = today
             )?.let {
+                insights.add(it)
+            }
+
+            // (f) Kategori pengeluaran terbesar siklus ini
+            topCategoryInsight(effectiveTxs, categoryMap, currentPeriod)?.let {
+                insights.add(it)
+            }
+
+            // (g) Rasio tabungan siklus ini
+            savingsRateInsight(effectiveTxs, currentPeriod)?.let {
+                insights.add(it)
+            }
+
+            // (h) Perbandingan belanja akhir pekan vs hari kerja
+            weekendVsWeekdayInsight(effectiveTxs, currentPeriod, zoneId)?.let {
+                insights.add(it)
+            }
+
+            // (i) Hari tanpa pengeluaran
+            noSpendDaysInsight(effectiveTxs, currentPeriod, today, zoneId)?.let {
+                insights.add(it)
+            }
+
+            // (j) Transaksi pengeluaran terbesar siklus ini
+            biggestTransactionInsight(effectiveTxs, categoryMap, currentPeriod)?.let {
+                insights.add(it)
+            }
+
+            // (k) Laju pengeluaran dibanding siklus lalu
+            spendingPaceInsight(effectiveTxs, currentPeriod, previousPeriod, today, zoneId)?.let {
+                insights.add(it)
+            }
+
+            // (l) Dampak transaksi kecil (jajan <= 25rb)
+            smallTransactionsImpactInsight(effectiveTxs, currentPeriod)?.let {
+                insights.add(it)
+            }
+
+            // (m) Waktu paling aktif berbelanja
+            activeTimeOfDayInsight(effectiveTxs, currentPeriod, zoneId)?.let {
                 insights.add(it)
             }
         }
@@ -255,6 +303,251 @@ object InsightEngine {
             type = InsightType.STREAK,
             title = "Catatan Rutin",
             message = "Kamu sudah mencatat transaksi $streak hari berturut-turut."
+        )
+    }
+
+    internal fun topCategoryInsight(
+        effectiveTxs: List<TransactionEntity>,
+        categoryMap: Map<Long, CategoryEntity>,
+        currentPeriod: CyclePeriod
+    ): HomeInsight? {
+        val expenses = effectiveTxs.filter {
+            it.type == TransactionType.EXPENSE &&
+                it.categoryId != null &&
+                it.date in currentPeriod.startMillis..currentPeriod.endMillis
+        }
+        val totalExpense = expenses.sumOf { it.amount }
+        if (totalExpense <= 0L) return null
+
+        val topEntry = expenses
+            .groupBy { it.categoryId!! }
+            .mapValues { (_, list) -> list.sumOf { it.amount } }
+            .maxByOrNull { it.value }
+            ?: return null
+
+        val catName = categoryMap[topEntry.key]?.name ?: return null
+        val pct = ((topEntry.value * 100L) / totalExpense).toInt().coerceIn(1, 100)
+        return HomeInsight(
+            type = InsightType.TOP_CATEGORY,
+            title = "Kategori Terbesar",
+            message = "Pengeluaran terbesarmu siklus ini ada di $catName (${formatRupiah(topEntry.value)}, $pct% dari total keluar)."
+        )
+    }
+
+    internal fun savingsRateInsight(
+        effectiveTxs: List<TransactionEntity>,
+        currentPeriod: CyclePeriod
+    ): HomeInsight? {
+        var income = 0L
+        var expense = 0L
+        for (tx in effectiveTxs) {
+            if (tx.date !in currentPeriod.startMillis..currentPeriod.endMillis) continue
+            when (tx.type) {
+                TransactionType.INCOME -> income += tx.amount
+                TransactionType.EXPENSE -> expense += tx.amount
+                TransactionType.TRANSFER -> Unit
+            }
+        }
+        if (income <= 0L || expense <= 0L) return null
+
+        val diff = income - expense
+        return if (diff >= 0L) {
+            val rate = ((diff * 100L) / income).toInt()
+            HomeInsight(
+                type = InsightType.SAVINGS_RATE,
+                title = "Rasio Tabungan",
+                message = "Kamu menyisihkan $rate% pemasukan siklus ini (${formatRupiah(diff)})."
+            )
+        } else {
+            HomeInsight(
+                type = InsightType.SAVINGS_RATE,
+                title = "Rasio Tabungan",
+                message = "Pengeluaran siklus ini melebihi pemasukan sebesar ${formatRupiah(abs(diff))}."
+            )
+        }
+    }
+
+    internal fun weekendVsWeekdayInsight(
+        effectiveTxs: List<TransactionEntity>,
+        currentPeriod: CyclePeriod,
+        zoneId: ZoneId
+    ): HomeInsight? {
+        val weekendDaily = HashMap<LocalDate, Long>()
+        val weekdayDaily = HashMap<LocalDate, Long>()
+
+        for (tx in effectiveTxs) {
+            if (tx.type != TransactionType.EXPENSE || tx.date !in currentPeriod.startMillis..currentPeriod.endMillis) continue
+            val localDate = Instant.ofEpochMilli(tx.date).atZone(zoneId).toLocalDate()
+            val isWeekend = localDate.dayOfWeek == DayOfWeek.SATURDAY || localDate.dayOfWeek == DayOfWeek.SUNDAY
+            if (isWeekend) {
+                weekendDaily[localDate] = (weekendDaily[localDate] ?: 0L) + tx.amount
+            } else {
+                weekdayDaily[localDate] = (weekdayDaily[localDate] ?: 0L) + tx.amount
+            }
+        }
+        if (weekendDaily.isEmpty() || weekdayDaily.isEmpty()) return null
+
+        val avgWeekend = weekendDaily.values.sum() / weekendDaily.size
+        val avgWeekday = weekdayDaily.values.sum() / weekdayDaily.size
+        if (avgWeekday <= 0L || avgWeekend <= 0L) return null
+
+        val diffPct = (((avgWeekend - avgWeekday) * 100L) / avgWeekday).toInt()
+        if (abs(diffPct) < 10) return null
+
+        val message = if (diffPct > 0) {
+            "Rata-rata belanja akhir pekan ${diffPct}% lebih tinggi daripada hari kerja."
+        } else {
+            "Rata-rata belanja akhir pekan ${abs(diffPct)}% lebih hemat daripada hari kerja."
+        }
+        return HomeInsight(
+            type = InsightType.WEEKEND_VS_WEEKDAY,
+            title = "Akhir Pekan vs Hari Kerja",
+            message = message
+        )
+    }
+
+    internal fun noSpendDaysInsight(
+        effectiveTxs: List<TransactionEntity>,
+        currentPeriod: CyclePeriod,
+        today: LocalDate,
+        zoneId: ZoneId
+    ): HomeInsight? {
+        val endDate = if (today.isBefore(currentPeriod.endDate)) today else currentPeriod.endDate
+        val totalDays = (ChronoUnit.DAYS.between(currentPeriod.startDate, endDate).toInt() + 1)
+        if (totalDays < 4) return null
+
+        val spendDates = effectiveTxs
+            .asSequence()
+            .filter { it.type == TransactionType.EXPENSE && it.date in currentPeriod.startMillis..currentPeriod.endMillis }
+            .map { Instant.ofEpochMilli(it.date).atZone(zoneId).toLocalDate() }
+            .filter { !it.isAfter(endDate) }
+            .toSet()
+
+        val noSpendDays = (totalDays - spendDates.size).coerceAtLeast(0)
+        if (noSpendDays < 2) return null
+
+        return HomeInsight(
+            type = InsightType.NO_SPEND_DAYS,
+            title = "Hari Tanpa Jajan",
+            message = "Ada $noSpendDays hari tanpa pengeluaran sama sekali di siklus ini. Pertahankan!"
+        )
+    }
+
+    internal fun biggestTransactionInsight(
+        effectiveTxs: List<TransactionEntity>,
+        categoryMap: Map<Long, CategoryEntity>,
+        currentPeriod: CyclePeriod
+    ): HomeInsight? {
+        val expenses = effectiveTxs.filter {
+            it.type == TransactionType.EXPENSE && it.date in currentPeriod.startMillis..currentPeriod.endMillis
+        }
+        if (expenses.size < 3) return null
+
+        val biggest = expenses.maxByOrNull { it.amount } ?: return null
+        if (biggest.amount <= 0L) return null
+
+        val label = biggest.note.trim().ifBlank {
+            biggest.categoryId?.let { categoryMap[it]?.name } ?: "Transaksi"
+        }
+        return HomeInsight(
+            type = InsightType.BIGGEST_TRANSACTION,
+            title = "Transaksi Terbesar",
+            message = "Pengeluaran terbesar siklus ini: $label sebesar ${formatRupiah(biggest.amount)}."
+        )
+    }
+
+    internal fun spendingPaceInsight(
+        effectiveTxs: List<TransactionEntity>,
+        currentPeriod: CyclePeriod,
+        previousPeriod: CyclePeriod,
+        today: LocalDate,
+        zoneId: ZoneId
+    ): HomeInsight? {
+        val elapsedDays = (ChronoUnit.DAYS.between(currentPeriod.startDate, today).toInt() + 1)
+            .coerceAtLeast(1)
+        if (elapsedDays < 3) return null
+
+        val currentSpent = effectiveTxs
+            .filter { it.type == TransactionType.EXPENSE && it.date in currentPeriod.startMillis..currentPeriod.endMillis }
+            .sumOf { it.amount }
+        if (currentSpent <= 0L) return null
+
+        val prevCutoffDate = previousPeriod.startDate.plusDays((elapsedDays - 1).toLong())
+        val prevSpentSameWindow = effectiveTxs
+            .filter {
+                if (it.type != TransactionType.EXPENSE || it.date !in previousPeriod.startMillis..previousPeriod.endMillis) {
+                    false
+                } else {
+                    val txDate = Instant.ofEpochMilli(it.date).atZone(zoneId).toLocalDate()
+                    !txDate.isAfter(prevCutoffDate)
+                }
+            }
+            .sumOf { it.amount }
+
+        if (prevSpentSameWindow <= 0L) return null
+
+        val diffPct = (((currentSpent - prevSpentSameWindow) * 100L) / prevSpentSameWindow).toInt()
+        if (abs(diffPct) < 10) return null
+
+        val message = if (diffPct > 0) {
+            "Hingga hari ke-$elapsedDays, pengeluaranmu ${diffPct}% lebih tinggi dibanding siklus lalu."
+        } else {
+            "Hingga hari ke-$elapsedDays, pengeluaranmu ${abs(diffPct)}% lebih hemat dibanding siklus lalu."
+        }
+        return HomeInsight(
+            type = InsightType.SPENDING_PACE,
+            title = "Laju Pengeluaran",
+            message = message
+        )
+    }
+
+    internal fun smallTransactionsImpactInsight(
+        effectiveTxs: List<TransactionEntity>,
+        currentPeriod: CyclePeriod
+    ): HomeInsight? {
+        val smallTxs = effectiveTxs.filter {
+            it.type == TransactionType.EXPENSE &&
+                it.amount in 1L..25_000L &&
+                it.date in currentPeriod.startMillis..currentPeriod.endMillis
+        }
+        if (smallTxs.size < 5) return null
+
+        val total = smallTxs.sumOf { it.amount }
+        return HomeInsight(
+            type = InsightType.SMALL_TRANSACTIONS_IMPACT,
+            title = "Jajan Kecil",
+            message = "${smallTxs.size} transaksi kecil (≤ Rp25 rb) terkumpul jadi ${formatRupiah(total)} di siklus ini."
+        )
+    }
+
+    internal fun activeTimeOfDayInsight(
+        effectiveTxs: List<TransactionEntity>,
+        currentPeriod: CyclePeriod,
+        zoneId: ZoneId
+    ): HomeInsight? {
+        val expenses = effectiveTxs.filter {
+            it.type == TransactionType.EXPENSE && it.date in currentPeriod.startMillis..currentPeriod.endMillis
+        }
+        if (expenses.size < 4) return null
+
+        val buckets = HashMap<String, Long>()
+        for (tx in expenses) {
+            val hour = Instant.ofEpochMilli(tx.date).atZone(zoneId).hour
+            val bucket = when (hour) {
+                in 5..10 -> "pagi"
+                in 11..14 -> "siang"
+                in 15..18 -> "sore"
+                else -> "malam"
+            }
+            buckets[bucket] = (buckets[bucket] ?: 0L) + tx.amount
+        }
+        val topBucket = buckets.maxByOrNull { it.value } ?: return null
+        if (topBucket.value <= 0L) return null
+
+        return HomeInsight(
+            type = InsightType.ACTIVE_TIME_OF_DAY,
+            title = "Waktu Paling Aktif",
+            message = "Pengeluaranmu paling banyak terjadi di waktu ${topBucket.key} (${formatRupiah(topBucket.value)})."
         )
     }
 }

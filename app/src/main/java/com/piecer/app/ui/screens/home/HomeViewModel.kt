@@ -203,7 +203,8 @@ class HomeViewModel @Inject constructor(
             budgets = budgets,
             currentBalance = totalBalance,
             cycleStartDay = cycleStartDay,
-            nowMillis = currentNow
+            nowMillis = currentNow,
+            maxInsights = 8
         )
 
         val walletCards = WalletStackCalculator.buildWalletCards(

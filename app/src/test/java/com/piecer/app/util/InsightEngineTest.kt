@@ -89,4 +89,46 @@ class InsightEngineTest {
         assertTrue(result.any { it.type == InsightType.BUDGET_ALERT })
         assertTrue(result.any { it.type == InsightType.CATEGORY_CHANGE })
     }
+
+    @Test
+    fun `generates new insight types when enough rich data is available`() {
+        val now = LocalDate.of(2026, 11, 20).atTime(20, 0).atZone(zone).toInstant().toEpochMilli()
+        fun at(d: Int, h: Int, m: Int = 11): Long =
+            LocalDate.of(2026, m, d).atTime(h, 0).atZone(zone).toInstant().toEpochMilli()
+
+        val txs = listOf(
+            // Siklus lalu
+            TransactionEntity(1L, 400_000L, TransactionType.EXPENSE, 1L, 1L, null, at(5, 12, 10), "Makan", now),
+            // Siklus ini: income + expenses across weekday & weekend + small transactions
+            TransactionEntity(2L, 3_000_000L, TransactionType.INCOME, 1L, 1L, null, at(1, 9), "Gaji", now),
+            TransactionEntity(3L, 500_000L, TransactionType.EXPENSE, 1L, 1L, null, at(7, 20), "Belanja besar", now), // Sabtu malam
+            TransactionEntity(4L, 20_000L, TransactionType.EXPENSE, 1L, 1L, null, at(10, 19), "Kopi", now),
+            TransactionEntity(5L, 15_000L, TransactionType.EXPENSE, 1L, 1L, null, at(11, 20), "Parkir", now),
+            TransactionEntity(6L, 22_000L, TransactionType.EXPENSE, 1L, 1L, null, at(12, 21), "Es teh", now),
+            TransactionEntity(7L, 18_000L, TransactionType.EXPENSE, 2L, 1L, null, at(13, 20), "Ojek", now),
+            TransactionEntity(8L, 25_000L, TransactionType.EXPENSE, 1L, 1L, null, at(14, 21), "Gorengan", now), // Sabtu
+            TransactionEntity(9L, 12_000L, TransactionType.EXPENSE, 2L, 1L, null, at(20, 20), "Bensin", now)
+        )
+
+        val result = InsightEngine.generateInsights(
+            transactions = txs,
+            categories = categories,
+            budgets = emptyList(),
+            currentBalance = 2_388_000L,
+            cycleStartDay = 1,
+            nowMillis = now,
+            zoneId = zone,
+            maxInsights = 15
+        )
+
+        val types = result.map { it.type }.toSet()
+        assertTrue(InsightType.TOP_CATEGORY in types)
+        assertTrue(InsightType.SAVINGS_RATE in types)
+        assertTrue(InsightType.WEEKEND_VS_WEEKDAY in types)
+        assertTrue(InsightType.NO_SPEND_DAYS in types)
+        assertTrue(InsightType.BIGGEST_TRANSACTION in types)
+        assertTrue(InsightType.SPENDING_PACE in types)
+        assertTrue(InsightType.SMALL_TRANSACTIONS_IMPACT in types)
+        assertTrue(InsightType.ACTIVE_TIME_OF_DAY in types)
+    }
 }

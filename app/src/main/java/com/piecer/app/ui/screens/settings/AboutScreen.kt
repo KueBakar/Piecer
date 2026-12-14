@@ -14,6 +14,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,7 +32,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -68,6 +75,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -223,9 +232,10 @@ fun AboutScreen(
         }.getOrDefault(0)
     }
 
-    val headerMinHeight = (LocalConfiguration.current.screenHeightDp * 0.40f).dp.coerceAtLeast(260.dp)
+    val headerMinHeight = (LocalConfiguration.current.screenHeightDp * 0.36f).dp.coerceAtLeast(240.dp)
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val fadeThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }
+    val isDark = colorScheme.background.luminance() < 0.5f
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -249,15 +259,15 @@ fun AboutScreen(
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Ink,
-                        scrolledContainerColor = Ink,
-                        titleContentColor = White,
-                        navigationIconContentColor = White
+                        containerColor = colorScheme.background,
+                        scrolledContainerColor = colorScheme.background,
+                        titleContentColor = colorScheme.onBackground,
+                        navigationIconContentColor = colorScheme.onBackground
                     )
                 )
                 com.piecer.app.ui.components.ScrollHeaderDivider(
                     progressProvider = { com.piecer.app.ui.components.lazyListTopProgress(listState, fadeThresholdPx) },
-                    color = White.copy(alpha = 0.14f)
+                    color = colorScheme.outlineVariant.copy(alpha = 0.6f)
                 )
             }
         }
@@ -279,6 +289,7 @@ fun AboutScreen(
                 AboutHeaderSection(
                     minHeight = headerMinHeight,
                     pageBackgroundColor = colorScheme.background,
+                    isDark = isDark,
                     devPhotoResId = devPhotoResId,
                     loopProgressState = loopProgressState,
                     ringAngleState = ringAngleState,
@@ -329,6 +340,7 @@ fun AboutScreen(
             }
 
             item {
+                val piecerColors = PiecerTheme.colors
                 Box(
                     modifier = Modifier
                         .padding(horizontal = spacing.screenPadding)
@@ -336,41 +348,62 @@ fun AboutScreen(
                             alpha = computeStaggeredAlpha(entryProgress.value, 0.45f, 1.0f)
                         }
                 ) {
-                    PiecerCard(variant = PiecerCardVariant.Light) {
-                        Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        color = piecerColors.cardLight,
+                        contentColor = piecerColors.onCardLight,
+                        border = BorderStroke(spacing.borderWidth, piecerColors.cardLightBorder)
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             if (DevProfile.LINK_DEV.isNotBlank()) {
                                 AboutLinkRow(
                                     title = stringResource(id = R.string.about_link_dev),
                                     subtitle = stringResource(id = R.string.about_link_dev_desc),
+                                    icon = Icons.Rounded.Language,
+                                    accentColor = piecerColors.mint,
+                                    isExternal = true,
                                     onClick = { openUrl(DevProfile.LINK_DEV) }
                                 )
-                                HorizontalDivider(color = colorScheme.outlineVariant)
+                                AboutLinkDivider()
                             }
                             AboutLinkRow(
                                 title = stringResource(id = R.string.about_link_source),
                                 subtitle = stringResource(id = R.string.about_link_source_desc),
+                                icon = Icons.Rounded.Code,
+                                accentColor = piecerColors.sky,
+                                isExternal = true,
                                 onClick = { openUrl(AppLinks.SOURCE_CODE_URL) }
                             )
                             if (AppLinks.TELEGRAM_CHANNEL_URL.isNotBlank()) {
-                                HorizontalDivider(color = colorScheme.outlineVariant)
+                                AboutLinkDivider()
                                 AboutLinkRow(
                                     title = stringResource(id = R.string.about_link_telegram),
                                     subtitle = stringResource(id = R.string.about_link_telegram_desc),
+                                    icon = Icons.AutoMirrored.Rounded.Send,
+                                    accentColor = piecerColors.sky,
+                                    isExternal = true,
                                     onClick = { openUrl(AppLinks.TELEGRAM_CHANNEL_URL) }
                                 )
                             }
                             if (AppLinks.DONATE_URL.isNotBlank()) {
-                                HorizontalDivider(color = colorScheme.outlineVariant)
+                                AboutLinkDivider()
                                 AboutLinkRow(
                                     title = stringResource(id = R.string.about_link_donate),
                                     subtitle = stringResource(id = R.string.about_link_donate_desc),
+                                    icon = Icons.Rounded.Favorite,
+                                    accentColor = piecerColors.coral,
+                                    isExternal = true,
                                     onClick = { openUrl(AppLinks.DONATE_URL) }
                                 )
                             }
-                            HorizontalDivider(color = colorScheme.outlineVariant)
+                            AboutLinkDivider()
                             AboutLinkRow(
                                 title = stringResource(id = R.string.about_last_crash_title),
                                 subtitle = stringResource(id = R.string.about_last_crash_desc),
+                                icon = Icons.Rounded.BugReport,
+                                accentColor = piecerColors.amber,
+                                isExternal = false,
                                 onClick = {
                                     context.startActivity(Intent(context, CrashActivity::class.java))
                                 }
@@ -419,6 +452,7 @@ fun AboutScreen(
 private fun AboutHeaderSection(
     minHeight: androidx.compose.ui.unit.Dp,
     pageBackgroundColor: Color,
+    isDark: Boolean,
     devPhotoResId: Int,
     loopProgressState: State<Float>,
     ringAngleState: State<Float>,
@@ -426,18 +460,26 @@ private fun AboutHeaderSection(
     entryProgress: State<Float>
 ) {
     val spacing = PiecerTheme.spacing
+    val colorScheme = MaterialTheme.colorScheme
     val twoPi = (2.0 * PI).toFloat()
+    val headerBaseColor = if (isDark) Ink else pageBackgroundColor
+    val topGlowColor = if (isDark) White.copy(alpha = 0.08f) else Mint.copy(alpha = 0.14f)
+    val neutralPieceColor = if (isDark) White else Ink
+    val neutralAlphaScale = if (isDark) 1f else 0.55f
+    val mintAlphaScale = if (isDark) 1f else 1.35f
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = minHeight)
-            .background(Ink)
+            .background(headerBaseColor)
             .drawWithCache {
                 val cachedPieces = ABOUT_PIECE_SPECS.map { spec ->
                     val r = spec.radiusDp.dp.toPx()
                     val sliceR = 0.94f * r
-                    val baseColor = if (spec.isMintAccent) Mint else White
+                    val baseColor = if (spec.isMintAccent) Mint else neutralPieceColor
+                    val pieceAlpha = (spec.alpha * if (spec.isMintAccent) mintAlphaScale else neutralAlphaScale)
+                        .coerceIn(0f, 0.25f)
                     CachedPieceGeometry(
                         spec = spec,
                         radiusPx = r,
@@ -445,14 +487,14 @@ private fun AboutHeaderSection(
                         mainSize = Size(2f * r, 2f * r),
                         sliceTopLeft = Offset(0.20f * r - sliceR, -0.20f * r - sliceR),
                         sliceSize = Size(2f * sliceR, 2f * sliceR),
-                        color = baseColor.copy(alpha = spec.alpha)
+                        color = baseColor.copy(alpha = pieceAlpha)
                     )
                 }
-                val glowCenter = Offset(size.width * 0.5f, size.height * 0.34f)
-                val glowRadius = size.minDimension * 0.55f
+                val glowCenter = Offset(size.width * 0.5f, size.height * 0.36f)
+                val glowRadius = size.minDimension * 0.62f
                 val radialBrush = Brush.radialGradient(
                     colors = listOf(
-                        White.copy(alpha = 0.08f),
+                        topGlowColor,
                         Color.Transparent
                     ),
                     center = glowCenter,
@@ -507,11 +549,13 @@ private fun AboutHeaderSection(
                         }
                     }
 
-                    drawRect(
-                        brush = bottomBlendBrush,
-                        topLeft = blendTopLeft,
-                        size = blendSize
-                    )
+                    if (isDark) {
+                        drawRect(
+                            brush = bottomBlendBrush,
+                            topLeft = blendTopLeft,
+                            size = blendSize
+                        )
+                    }
                 }
             }
             .padding(horizontal = spacing.screenPadding, vertical = spacing.lg),
@@ -524,6 +568,7 @@ private fun AboutHeaderSection(
         ) {
             DevProfileAvatar(
                 devPhotoResId = devPhotoResId,
+                isDark = isDark,
                 ringAngleState = ringAngleState
             )
 
@@ -532,7 +577,7 @@ private fun AboutHeaderSection(
             Text(
                 text = DevProfile.DEV_NAME,
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                color = White,
+                color = colorScheme.onBackground,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.graphicsLayer {
                     alpha = computeStaggeredAlpha(entryProgress.value, 0.0f, 0.45f)
@@ -542,7 +587,7 @@ private fun AboutHeaderSection(
             Text(
                 text = DevProfile.DEV_TAGLINE,
                 style = MaterialTheme.typography.bodyMedium,
-                color = Mist.copy(alpha = 0.85f),
+                color = colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.graphicsLayer {
                     alpha = computeStaggeredAlpha(entryProgress.value, 0.20f, 0.70f)
@@ -553,18 +598,28 @@ private fun AboutHeaderSection(
 
             Surface(
                 shape = RoundedCornerShape(50),
-                color = Charcoal,
-                border = BorderStroke(1.dp, Graphite),
+                color = if (isDark) Charcoal else colorScheme.surface,
+                border = BorderStroke(1.dp, if (isDark) Graphite else colorScheme.outlineVariant),
                 modifier = Modifier.graphicsLayer {
                     alpha = computeStaggeredAlpha(entryProgress.value, 0.20f, 0.70f)
                 }
             ) {
-                Text(
-                    text = stringResource(id = R.string.about_version_chip_fmt, BuildConfig.VERSION_NAME),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = White,
-                    modifier = Modifier.padding(horizontal = spacing.md, vertical = 6.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = spacing.md, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.xs)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .background(color = Mint, shape = CircleShape)
+                    )
+                    Text(
+                        text = stringResource(id = R.string.about_version_chip_fmt, BuildConfig.VERSION_NAME),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colorScheme.onSurface
+                    )
+                }
             }
         }
     }
@@ -573,24 +628,30 @@ private fun AboutHeaderSection(
 @Composable
 private fun DevProfileAvatar(
     devPhotoResId: Int,
+    isDark: Boolean,
     ringAngleState: State<Float>
 ) {
     val avatarSize = 96.dp
     val ringContainerSize = 108.dp
+    val ringPrimary = if (isDark) White.copy(alpha = 0.85f) else Mint
+    val ringSecondary = if (isDark) White.copy(alpha = 0.25f) else Ink.copy(alpha = 0.22f)
+    val fallbackBg = if (isDark) Charcoal else White
+    val fallbackBorder = if (isDark) Graphite else Mist
+    val fallbackPie = if (isDark) White else Ink
 
     if (devPhotoResId != 0) {
         Box(
             modifier = Modifier
                 .size(ringContainerSize)
                 .drawWithCache {
-                    val strokePx = 2.dp.toPx()
+                    val strokePx = 2.5.dp.toPx()
                     val inset = strokePx / 2f
                     val arcSize = Size(size.width - strokePx, size.height - strokePx)
                     val arcTopLeft = Offset(inset, inset)
                     val strokeStyle = Stroke(width = strokePx, cap = StrokeCap.Round)
                     val ringBrush = Brush.sweepGradient(
-                        0.0f to White.copy(alpha = 0.85f),
-                        0.55f to White.copy(alpha = 0.25f),
+                        0.0f to ringPrimary,
+                        0.55f to ringSecondary,
                         1.0f to Color.Transparent
                     )
                     onDrawBehind {
@@ -641,10 +702,10 @@ private fun DevProfileAvatar(
                     val sliceSize = Size(2f * sliceR, 2f * sliceR)
 
                     onDrawBehind {
-                        drawCircle(color = Charcoal, radius = bgRadius)
-                        drawCircle(color = Graphite, radius = bgRadius, style = borderStroke)
+                        drawCircle(color = fallbackBg, radius = bgRadius)
+                        drawCircle(color = fallbackBorder, radius = bgRadius, style = borderStroke)
                         drawArc(
-                            color = White,
+                            color = fallbackPie,
                             startAngle = 0f,
                             sweepAngle = 270f,
                             useCenter = true,
@@ -652,7 +713,7 @@ private fun DevProfileAvatar(
                             size = mainSize
                         )
                         drawArc(
-                            color = White,
+                            color = fallbackPie,
                             startAngle = -90f,
                             sweepAngle = 90f,
                             useCenter = true,
@@ -666,44 +727,77 @@ private fun DevProfileAvatar(
 }
 
 @Composable
+private fun AboutLinkDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 68.dp, end = PiecerTheme.spacing.md),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    )
+}
+
+@Composable
 private fun AboutLinkRow(
     title: String,
     subtitle: String,
+    icon: ImageVector,
+    accentColor: Color,
+    isExternal: Boolean,
     onClick: () -> Unit
 ) {
     val spacing = PiecerTheme.spacing
     val colorScheme = MaterialTheme.colorScheme
-    Surface(
-        onClick = onClick,
-        color = colorScheme.surfaceVariant,
-        shape = MaterialTheme.shapes.medium
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = spacing.md, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.md)
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.sm, vertical = spacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(accentColor.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = colorScheme.onSurface
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colorScheme.onSurfaceVariant
-                )
-            }
             Icon(
-                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                imageVector = icon,
                 contentDescription = null,
-                tint = colorScheme.onSurfaceVariant
+                tint = accentColor,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = colorScheme.onSurface
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = colorScheme.onSurfaceVariant
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(colorScheme.surfaceVariant.copy(alpha = 0.65f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (isExternal) {
+                    Icons.AutoMirrored.Rounded.OpenInNew
+                } else {
+                    Icons.AutoMirrored.Rounded.KeyboardArrowRight
+                },
+                contentDescription = null,
+                tint = colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp)
             )
         }
     }

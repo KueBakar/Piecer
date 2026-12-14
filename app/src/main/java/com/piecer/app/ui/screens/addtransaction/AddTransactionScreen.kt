@@ -1,13 +1,23 @@
 package com.piecer.app.ui.screens.addtransaction
 
+import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +35,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -54,6 +65,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -66,6 +78,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -76,6 +89,7 @@ import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.piecer.app.R
 import com.piecer.app.data.local.entity.DebtDirection
@@ -200,6 +214,19 @@ fun AddTransactionScreen(
     val voicePrompt = stringResource(id = R.string.voice_prompt)
     val voiceUnavailableMessage = stringResource(id = R.string.voice_unavailable_message)
     val voiceNoResultMessage = stringResource(id = R.string.voice_no_result_message)
+    val voicePermissionRationale = stringResource(id = R.string.voice_permission_rationale)
+    val voiceNetworkErrorMessage = stringResource(id = R.string.voice_network_error)
+
+    var isListeningVoice by remember { mutableStateOf(false) }
+    var voicePartialText by remember { mutableStateOf("") }
+    var activeSpeechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            activeSpeechRecognizer?.destroy()
+            activeSpeechRecognizer = null
+        }
+    }
 
     val speechLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -215,7 +242,7 @@ fun AddTransactionScreen(
         }
     }
 
-    val launchSpeechRecognizer: () -> Unit = {
+    val launchActivitySpeechRecognizer: () -> Unit = {
         val intent = VoiceRecognitionHelper.createRecognizerIntent(voicePrompt)
         if (intent.resolveActivity(context.packageManager) == null) {
             val resolution = VoiceAvailabilityHandler.onLaunchFailure(voiceAvailability)
@@ -233,6 +260,119 @@ fun AddTransactionScreen(
                     scope.launch { snackbarHostState.showSnackbar(voiceUnavailableMessage) }
                 }
             }
+        }
+    }
+
+    val startDirectSpeechRecognition: () -> Unit = {
+        activeSpeechRecognizer?.destroy()
+        activeSpeechRecognizer = null
+        voicePartialText = ""
+
+        val recognizer = runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull()
+        if (recognizer == null) {
+            launchActivitySpeechRecognizer()
+        } else {
+            activeSpeechRecognizer = recognizer
+            isListeningVoice = true
+            recognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {}
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val partial = partialResults
+                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()
+                        .orEmpty()
+                    if (partial.isNotBlank()) {
+                        voicePartialText = partial
+                    }
+                }
+
+                override fun onResults(results: Bundle?) {
+                    isListeningVoice = false
+                    activeSpeechRecognizer?.destroy()
+                    activeSpeechRecognizer = null
+                    val candidates = results
+                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.take(VoiceRecognitionHelper.MAX_RESULTS)
+                        .orEmpty()
+                    viewModel.onVoiceCandidates(
+                        candidates = candidates,
+                        onNoResult = {
+                            scope.launch { snackbarHostState.showSnackbar(voiceNoResultMessage) }
+                        }
+                    )
+                }
+
+                override fun onError(error: Int) {
+                    isListeningVoice = false
+                    activeSpeechRecognizer?.destroy()
+                    activeSpeechRecognizer = null
+                    when (error) {
+                        SpeechRecognizer.ERROR_NO_MATCH,
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
+                            scope.launch { snackbarHostState.showSnackbar(voiceNoResultMessage) }
+                        }
+                        SpeechRecognizer.ERROR_NETWORK,
+                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> {
+                            scope.launch { snackbarHostState.showSnackbar(voiceNetworkErrorMessage) }
+                        }
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
+                            if (VoiceRecognitionHelper.isActivityRecognizerAvailable(context, voicePrompt)) {
+                                launchActivitySpeechRecognizer()
+                            } else {
+                                scope.launch { snackbarHostState.showSnackbar(voicePermissionRationale) }
+                            }
+                        }
+                        else -> {
+                            if (VoiceRecognitionHelper.isActivityRecognizerAvailable(context, voicePrompt)) {
+                                launchActivitySpeechRecognizer()
+                            } else {
+                                scope.launch { snackbarHostState.showSnackbar(voiceNoResultMessage) }
+                            }
+                        }
+                    }
+                }
+            })
+            val intent = VoiceRecognitionHelper.createSpeechRecognizerIntent(context.packageName)
+            runCatching { recognizer.startListening(intent) }.onFailure {
+                isListeningVoice = false
+                recognizer.destroy()
+                activeSpeechRecognizer = null
+                launchActivitySpeechRecognizer()
+            }
+        }
+    }
+
+    val recordAudioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            startDirectSpeechRecognition()
+        } else if (VoiceRecognitionHelper.isActivityRecognizerAvailable(context, voicePrompt)) {
+            launchActivitySpeechRecognizer()
+        } else {
+            scope.launch { snackbarHostState.showSnackbar(voicePermissionRationale) }
+        }
+    }
+
+    val launchSpeechRecognizer: () -> Unit = {
+        if (VoiceRecognitionHelper.isDirectSpeechRecognizerAvailable(context)) {
+            val hasRecordPermission = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+            if (hasRecordPermission) {
+                startDirectSpeechRecognition()
+            } else {
+                recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        } else {
+            launchActivitySpeechRecognizer()
         }
     }
 
@@ -912,6 +1052,93 @@ fun AddTransactionScreen(
         ) {
             DatePicker(state = datePickerState)
         }
+    }
+
+    if (isListeningVoice) {
+        val pulseTransition = rememberInfiniteTransition(label = "voiceMicPulse")
+        val pulseScale by pulseTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.18f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "micPulseScale"
+        )
+        AlertDialog(
+            onDismissRequest = {
+                isListeningVoice = false
+                activeSpeechRecognizer?.cancel()
+                activeSpeechRecognizer?.destroy()
+                activeSpeechRecognizer = null
+            },
+            title = { Text(text = stringResource(id = R.string.voice_listening_title)) },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(spacing.md)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .graphicsLayer {
+                                if (!reduceMotion) {
+                                    scaleX = pulseScale
+                                    scaleY = pulseScale
+                                }
+                            }
+                            .background(
+                                color = piecerColors.mint.copy(alpha = 0.16f),
+                                shape = CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Mic,
+                            contentDescription = null,
+                            tint = piecerColors.mint,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+                    Text(
+                        text = if (voicePartialText.isNotBlank()) {
+                            voicePartialText
+                        } else {
+                            stringResource(id = R.string.voice_listening_hint)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (voicePartialText.isNotBlank()) {
+                            colorScheme.onSurface
+                        } else {
+                            piecerColors.mutedText
+                        },
+                        textAlign = TextAlign.Center
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        activeSpeechRecognizer?.stopListening()
+                    }
+                ) {
+                    Text(text = stringResource(id = R.string.voice_listening_stop))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        isListeningVoice = false
+                        activeSpeechRecognizer?.cancel()
+                        activeSpeechRecognizer?.destroy()
+                        activeSpeechRecognizer = null
+                    }
+                ) {
+                    Text(text = stringResource(id = R.string.voice_listening_cancel))
+                }
+            }
+        )
     }
 
     if (showVoiceInfoDialog) {

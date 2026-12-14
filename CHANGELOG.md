@@ -2,6 +2,19 @@
 
 Semua perubahan penting pada proyek PIECER dicatat di berkas ini.
 
+
+## [1.6.0] - 2026-12-14
+
+### Penambahan dan Memperbagus
+- Navigasi baru berbentuk pil melayang yang bisa ditarik kiri dan kanan
+- Kartu saldo menjadi tumpukan kartu dompet, ketuk untuk berpindah
+- Layar sukses setelah mencatat, lengkap dengan tombol Batalkan
+- Pengingat mencatat bisa berulang beberapa kali sehari sampai kamu mencatat
+- Ketik cepat lebih pintar: kamus merek, sorotan kata, saran, banyak baris, dan Bagikan ke PIECER
+
+### Perbaikan
+- Perbaikan kelancaran navigasi dan tepi memudar saat menggulir
+
 ## [1.5.5] - 2026-12-4
 
 ### Perbaikan
