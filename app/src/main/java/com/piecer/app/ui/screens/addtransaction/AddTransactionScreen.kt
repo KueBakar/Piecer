@@ -4,6 +4,9 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -61,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -87,6 +91,7 @@ import com.piecer.app.ui.components.AmountTone
 import com.piecer.app.ui.components.PiecerButton
 import com.piecer.app.ui.components.PiecerChip
 import com.piecer.app.ui.components.formatRupiah
+import com.piecer.app.ui.theme.LocalReduceMotion
 import com.piecer.app.ui.theme.PiecerTheme
 import com.piecer.app.util.DateUtils
 import com.piecer.app.util.TransactionValidationError
@@ -129,6 +134,19 @@ fun AddTransactionScreen(
         mutableStateOf(QuickEntryHighlightResult(sourceText = "", spans = emptyList()))
     }
     val piecerColors = PiecerTheme.colors
+    val reduceMotion = LocalReduceMotion.current
+    val closeIconRotation = remember { Animatable(if (reduceMotion) 0f else -45f) }
+
+    LaunchedEffect(reduceMotion) {
+        if (reduceMotion) {
+            closeIconRotation.snapTo(0f)
+        } else {
+            closeIconRotation.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+            )
+        }
+    }
 
     LaunchedEffect(Unit) {
         delay(150L)
@@ -293,10 +311,21 @@ fun AddTransactionScreen(
                         )
                     },
                     navigationIcon = {
-                        IconButton(onClick = onClose) {
+                        IconButton(onClick = {
+                            if (!reduceMotion) {
+                                scope.launch {
+                                    closeIconRotation.animateTo(
+                                        targetValue = -45f,
+                                        animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
+                                    )
+                                }
+                            }
+                            onClose()
+                        }) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = stringResource(id = R.string.tx_close)
+                                contentDescription = stringResource(id = R.string.tx_close),
+                                modifier = Modifier.graphicsLayer { rotationZ = closeIconRotation.value }
                             )
                         }
                     },

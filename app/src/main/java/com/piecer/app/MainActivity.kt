@@ -11,13 +11,17 @@ import androidx.activity.viewModels
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,8 +55,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
@@ -727,6 +742,19 @@ fun PiecerApp(
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomNavContentPadding =
         spacing.navPillHeight + spacing.navPillFloatMargin + navigationBarBottomPadding
+    var addFabCenterPx by remember { mutableStateOf(Offset.Unspecified) }
+    var rootSizePx by remember { mutableStateOf(IntSize.Zero) }
+    val fabPivotX = if (addFabCenterPx != Offset.Unspecified && rootSizePx.width > 0) {
+        (addFabCenterPx.x / rootSizePx.width.toFloat()).coerceIn(0.05f, 0.95f)
+    } else {
+        0.84f
+    }
+    val fabPivotY = if (addFabCenterPx != Offset.Unspecified && rootSizePx.height > 0) {
+        (addFabCenterPx.y / rootSizePx.height.toFloat()).coerceIn(0.05f, 0.95f)
+    } else {
+        0.91f
+    }
+    val addTxMaxCornerPx = with(LocalDensity.current) { 320.dp.toPx() }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -768,7 +796,11 @@ fun PiecerApp(
         },
         bottomBar = {}
     ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onSizeChanged { rootSizePx = it }
+        ) {
             CompositionLocalProvider(
                 LocalBottomNavContentPadding provides bottomNavContentPadding
             ) {
@@ -1031,10 +1063,14 @@ fun PiecerApp(
                     if (reduceMotion) {
                         EnterTransition.None
                     } else {
-                        fadeIn(animationSpec = tween(160, easing = FastOutSlowInEasing)) +
+                        fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing)) +
                             scaleIn(
-                                initialScale = 0.97f,
-                                animationSpec = tween(160, easing = FastOutSlowInEasing)
+                                initialScale = 0.08f,
+                                transformOrigin = TransformOrigin(fabPivotX, fabPivotY),
+                                animationSpec = tween(
+                                    durationMillis = 320,
+                                    easing = CubicBezierEasing(0.20f, 1.0f, 0.32f, 1.0f)
+                                )
                             )
                     }
                 },
@@ -1045,40 +1081,95 @@ fun PiecerApp(
                     if (reduceMotion) EnterTransition.None else fadeIn(animationSpec = tween(120, easing = FastOutSlowInEasing))
                 },
                 popExitTransition = {
-                    if (reduceMotion) ExitTransition.None else fadeOut(animationSpec = tween(120, easing = FastOutSlowInEasing))
+                    if (reduceMotion) {
+                        ExitTransition.None
+                    } else {
+                        fadeOut(
+                            animationSpec = tween(
+                                durationMillis = 150,
+                                delayMillis = 110,
+                                easing = FastOutSlowInEasing
+                            )
+                        ) +
+                            scaleOut(
+                                targetScale = 0.08f,
+                                transformOrigin = TransformOrigin(fabPivotX, fabPivotY),
+                                animationSpec = tween(
+                                    durationMillis = 280,
+                                    easing = CubicBezierEasing(0.36f, 0.0f, 0.20f, 1.0f)
+                                )
+                            )
+                    }
                 }
             ) {
-                AddTransactionScreen(
-                    viewModel = addTransactionViewModel,
-                    onClose = { navController.popBackStack() },
-                    onSaved = { payload ->
-                        if (payload == null) {
-                            navController.popBackStack()
-                            scope.launch {
-                                snackbarHostState.showSnackbar(savedMessage)
+                val cornerMorphState = transition.animateFloat(
+                    transitionSpec = {
+                        tween(
+                            durationMillis = if (targetState == EnterExitState.Visible) 320 else 280,
+                            easing = FastOutSlowInEasing
+                        )
+                    },
+                    label = "addTxCornerMorph"
+                ) { state ->
+                    if (state == EnterExitState.Visible || reduceMotion) 0f else 1f
+                }
+                val morphShape = remember(addTxMaxCornerPx) {
+                    object : Shape {
+                        override fun createOutline(
+                            size: Size,
+                            layoutDirection: LayoutDirection,
+                            density: Density
+                        ): Outline {
+                            val r = (addTxMaxCornerPx * cornerMorphState.value).coerceAtLeast(0f)
+                            return Outline.Rounded(RoundRect(0f, 0f, size.width, size.height, r, r))
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val morph = cornerMorphState.value
+                            if (morph > 0.005f) {
+                                clip = true
+                                shape = morphShape
+                            } else {
+                                clip = false
                             }
-                        } else if (settingsUiState.settings.confirmationScreenMode == ConfirmationScreenMode.COMPACT) {
-                            compactBarPayload = payload
-                            navController.popBackStack()
-                        } else {
-                            safeNavigateRoute(PiecerRoutes.TRANSACTION_SUCCESS) {
+                        }
+                ) {
+                    AddTransactionScreen(
+                        viewModel = addTransactionViewModel,
+                        onClose = { navController.popBackStack() },
+                        onSaved = { payload ->
+                            if (payload == null) {
+                                navController.popBackStack()
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(savedMessage)
+                                }
+                            } else if (settingsUiState.settings.confirmationScreenMode == ConfirmationScreenMode.COMPACT) {
+                                compactBarPayload = payload
+                                navController.popBackStack()
+                            } else {
+                                safeNavigateRoute(PiecerRoutes.TRANSACTION_SUCCESS) {
+                                    popUpTo(PiecerRoutes.ADD_TRANSACTION) { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            }
+                        },
+                        focusQuickEntry = pendingFocusQuickEntry,
+                        onQuickEntryFocusHandled = onQuickEntryFocusHandled,
+                        launchVoiceEntry = pendingVoiceEntry,
+                        onVoiceEntryHandled = onVoiceEntryHandled,
+                        onOpenDebtIntent = { intent ->
+                            debtsViewModel.prefillFromQuickEntry(intent)
+                            safeNavigateRoute(PiecerRoutes.DEBTS) {
                                 popUpTo(PiecerRoutes.ADD_TRANSACTION) { inclusive = true }
                                 launchSingleTop = true
                             }
                         }
-                    },
-                    focusQuickEntry = pendingFocusQuickEntry,
-                    onQuickEntryFocusHandled = onQuickEntryFocusHandled,
-                    launchVoiceEntry = pendingVoiceEntry,
-                    onVoiceEntryHandled = onVoiceEntryHandled,
-                    onOpenDebtIntent = { intent ->
-                        debtsViewModel.prefillFromQuickEntry(intent)
-                        safeNavigateRoute(PiecerRoutes.DEBTS) {
-                            popUpTo(PiecerRoutes.ADD_TRANSACTION) { inclusive = true }
-                            launchSingleTop = true
-                        }
-                    }
-                )
+                    )
+                }
             }
             composable(
                 route = PiecerRoutes.TRANSACTION_SUCCESS,
@@ -1164,14 +1255,23 @@ fun PiecerApp(
             )
             AnimatedVisibility(
                 visible = !isFullScreen,
-                enter = if (reduceMotion) EnterTransition.None else fadeIn(animationSpec = tween(120, easing = FastOutSlowInEasing)),
-                exit = if (reduceMotion) ExitTransition.None else fadeOut(animationSpec = tween(120, easing = FastOutSlowInEasing)),
+                enter = if (reduceMotion) {
+                    EnterTransition.None
+                } else {
+                    fadeIn(animationSpec = tween(durationMillis = 200, delayMillis = 80, easing = FastOutSlowInEasing))
+                },
+                exit = if (reduceMotion) {
+                    ExitTransition.None
+                } else {
+                    fadeOut(animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing))
+                },
                 modifier = Modifier.align(Alignment.BottomCenter)
             ) {
                 PiecerBottomBar(
                     currentRoute = currentRoute,
                     onTabSelected = navigateToTabWithScroll,
-                    onAddClick = openAddTransaction
+                    onAddClick = openAddTransaction,
+                    onAddButtonCenterChanged = { addFabCenterPx = it }
                 )
             }
         }
